@@ -1,7 +1,8 @@
 // app/owner/qr-codes/page.tsx
 "use client"
+/* eslint-disable @next/next/no-img-element -- dynamic user-uploaded/data-URL images only */
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import DashboardLayout from "@/components/dashboard-layout"
 import { useBranch } from "@/lib/branchcontext"
@@ -26,7 +27,7 @@ interface QRCodeData {
 
 function QRCodesContent() {
   const router = useRouter()
-  const { selectedBranch, allBranches } = useBranch()
+  const { allBranches } = useBranch()
   const [qrCodes, setQrCodes] = useState<QRCodeData[]>([])
   const [loading, setLoading] = useState(false)
   const [generatingAll, setGeneratingAll] = useState(false)
@@ -39,7 +40,7 @@ function QRCodesContent() {
   useEffect(() => {
     const checkAuth = async () => {
       try {
-        console.log("🔄 Checking owner authentication for QR codes...")
+        
         
         const response = await fetch('/api/owner/check-auth')
         const { authorized, error } = await response.json()
@@ -50,7 +51,7 @@ function QRCodesContent() {
           return
         }
         
-        console.log("✅ Owner authenticated for QR codes")
+        
         setIsAuthorized(true)
         
       } catch (error) {
@@ -68,19 +69,12 @@ function QRCodesContent() {
   // ==============================
   // 📱 FETCH QR CODES ONLY WHEN AUTHORIZED
   // ==============================
-  useEffect(() => {
-    if (!isAuthorized) return
-
-    fetchQRCodes()
-  }, [isAuthorized, allBranches])
-
-  const fetchQRCodes = async () => {
+  const fetchQRCodes = useCallback(async () => {
     if (!allBranches.length) return
 
-    setLoading(true)
     try {
       const codes: QRCodeData[] = []
-      
+
       // Check for existing QR codes for each branch
       for (const branch of allBranches) {
         try {
@@ -89,21 +83,19 @@ function QRCodesContent() {
             headers: {
               'Content-Type': 'application/json',
             },
-            credentials: 'include', // 👈 ADD THIS LINE
+            credentials: 'include',
             body: JSON.stringify({ branch_id: branch.id }),
           })
 
           if (response.ok) {
             const data = await response.json()
             codes.push(data)
-          } else {
-            console.log(`No QR code found for ${branch.name}, will generate on demand`)
           }
         } catch (error) {
           console.error(`Failed to fetch QR for ${branch.name}:`, error)
         }
       }
-      
+
       setQrCodes(codes)
     } catch (error) {
       console.error("Error fetching QR codes:", error)
@@ -111,7 +103,17 @@ function QRCodesContent() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [allBranches])
+
+  useEffect(() => {
+    if (!isAuthorized || !allBranches.length) return
+
+    const load = async () => {
+      await fetchQRCodes()
+    }
+    load()
+  }, [isAuthorized, allBranches, fetchQRCodes])
+
 
   const generateQRCode = async (branchId: string, branchName: string) => {
     try {
@@ -176,7 +178,7 @@ function QRCodesContent() {
       setQrCodes(codes)
       toast.dismiss()
       toast.success(`Generated ${codes.length} QR codes successfully!`)
-    } catch (error) {
+    } catch {
       toast.dismiss()
       toast.error("Failed to generate some QR codes")
     } finally {
@@ -197,7 +199,7 @@ function QRCodesContent() {
     try {
       await navigator.clipboard.writeText(qrCode)
       toast.success("QR code image URL copied to clipboard!")
-    } catch (error) {
+    } catch {
       toast.error("Failed to copy QR code")
     }
   }
@@ -347,7 +349,7 @@ function QRCodesContent() {
                 </button>
                 
                 <button
-                  onClick={fetchQRCodes}
+                  onClick={() => { setLoading(true); void fetchQRCodes(); }}
                   disabled={loading}
                   className="flex items-center gap-2 px-6 py-3 bg-white hover:bg-gray-50 disabled:bg-gray-100 text-gray-700 font-semibold rounded-xl transition-all duration-200 border border-gray-200 shadow-sm hover:shadow disabled:shadow-none"
                 >

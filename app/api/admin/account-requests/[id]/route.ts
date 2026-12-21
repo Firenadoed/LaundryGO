@@ -85,11 +85,13 @@ export async function PUT(
     }
 
     // 2. Process based on action
-    let result;
     if (action === 'approve') {
-      result = await createShopFromRequest(accountRequest, authResult.userId)
+      if (!authResult.userId) {
+        return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+      }
+      await createShopFromRequest(accountRequest)
     } else {
-      result = await sendRejectionEmail(accountRequest.email, accountRequest.name)
+      await sendRejectionEmail(accountRequest.email, accountRequest.name)
     }
 
     // 3. DELETE the account request from table (for both approve and reject)
@@ -128,7 +130,7 @@ export async function PUT(
       message: `Account request ${action}ed successfully and removed from system`
     })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error in account request update:', error);
     return NextResponse.json({ error: "Failed to process account request" }, { status: 500 })
   }
@@ -165,7 +167,7 @@ export async function GET(
     }
 
     return NextResponse.json({ request: accountRequest })
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error fetching account request:', error);
     return NextResponse.json({ error: "Failed to fetch account request" }, { status: 500 })
   }
@@ -263,7 +265,7 @@ async function sendRejectionEmail(email: string, name: string) {
 }
 
 // Helper function to create shop from approved request
-async function createShopFromRequest(accountRequest: any, adminId: string) {
+async function createShopFromRequest(accountRequest: { email: string; name: string; contact: string; shop_name: string; shop_address: string; latitude: number; longitude: number }) {
   // 🔒 Better password generation
   const randomPassword = generateSecurePassword()
 

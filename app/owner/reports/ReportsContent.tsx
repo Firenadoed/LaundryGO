@@ -1,7 +1,7 @@
 // app/owner/reports/ReportsContent.tsx
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { 
   Flag, 
   AlertCircle, 
@@ -34,6 +34,15 @@ interface Report {
   branch_id?: string;
 }
 
+async function loadReports(branchId: string): Promise<{ reports?: Report[]; error?: string }> {
+  const response = await fetch(`/api/owner/reports?branch_id=${branchId}`);
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data.error || "Failed to fetch reports");
+  }
+  return data;
+}
+
 export default function ReportsContent() {
   const { selectedBranch } = useBranch();
   const [reports, setReports] = useState<Report[]>([]);
@@ -43,13 +52,7 @@ export default function ReportsContent() {
   const [sending, setSending] = useState(false);
   const [filter, setFilter] = useState<string>("all");
 
-  useEffect(() => {
-    if (selectedBranch) {
-      fetchReports();
-    }
-  }, [selectedBranch]);
-
-  const fetchReports = async () => {
+  const fetchReports = useCallback(async () => {
     try {
       setLoading(true);
       const response = await fetch(`/api/owner/reports?branch_id=${selectedBranch?.id}`);
@@ -66,7 +69,38 @@ export default function ReportsContent() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedBranch]);
+
+  useEffect(() => {
+    if (!selectedBranch) return;
+
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const data = await loadReports(selectedBranch.id);
+        if (!cancelled) {
+          setReports(data.reports || []);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          console.error("Error fetching reports:", error);
+          toast.error(error instanceof Error ? error.message : "Failed to load reports");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    load();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedBranch]);
+
 
   const updateReportStatus = async (reportId: string, status: string) => {
     try {
@@ -80,7 +114,7 @@ export default function ReportsContent() {
         toast.success(`Report marked as ${status}`);
         fetchReports();
         if (selectedReport?.id === reportId) {
-          setSelectedReport({ ...selectedReport, status: status as any });
+          setSelectedReport({ ...selectedReport, status: status as NonNullable<typeof selectedReport>['status'] });
         }
       } else {
         const error = await response.json();

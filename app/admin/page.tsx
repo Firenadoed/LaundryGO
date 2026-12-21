@@ -182,7 +182,7 @@ export default function ManageShops() {
     }
   }, [isAuthorized]);
 
-  const fetchShops = async () => {
+  async function fetchShops() {
     setIsLoadingShops(true);
     try {
       const response = await fetch('/api/admin/shops');
@@ -190,14 +190,14 @@ export default function ManageShops() {
       
       if (error) throw new Error(error);
       setShops(shops || []);
-    } catch (error: any) {
-      toast.error("Failed to fetch shops: " + error.message);
+    } catch (error) {
+      toast.error("Failed to fetch shops: " + (error instanceof Error ? error.message : 'Unknown error'));
     } finally {
       setIsLoadingShops(false);
     }
   };
 
-  const fetchOwners = async () => {
+  async function fetchOwners() {
     setIsLoadingOwners(true);
     try {
       const response = await fetch('/api/admin/owners');
@@ -206,7 +206,7 @@ export default function ManageShops() {
       if (error) throw new Error(error);
       
       // Transform the data to match your existing structure
-      const transformedOwners = owners.map((owner: any) => ({
+      const transformedOwners = owners.map((owner: typeof owners[number]) => ({
         id: owner.user_id,
         full_name: owner.users?.full_name || '',
         email: owner.users?.email || '',
@@ -214,14 +214,14 @@ export default function ManageShops() {
       }));
       
       setOwners(transformedOwners);
-    } catch (error: any) {
-      toast.error("Failed to fetch owners: " + error.message);
+    } catch (error) {
+      toast.error("Failed to fetch owners: " + (error instanceof Error ? error.message : 'Unknown error'));
     } finally {
       setIsLoadingOwners(false);
     }
   };
 
-  const fetchAccountRequests = async () => {
+  async function fetchAccountRequests() {
     setIsLoadingRequests(true);
     try {
       const response = await fetch('/api/admin/account-requests');
@@ -229,8 +229,8 @@ export default function ManageShops() {
       
       if (error) throw new Error(error);
       setAccountRequests(requests || []);
-    } catch (error: any) {
-      toast.error("Failed to fetch account requests: " + error.message);
+    } catch (error) {
+      toast.error("Failed to fetch account requests: " + (error instanceof Error ? error.message : 'Unknown error'));
     } finally {
       setIsLoadingRequests(false);
     }
@@ -251,8 +251,8 @@ export default function ManageShops() {
       } else {
         throw new Error('Logout failed');
       }
-    } catch (error: any) {
-      toast.error("Logout failed: " + error.message);
+    } catch (error) {
+      toast.error("Logout failed: " + (error instanceof Error ? error.message : 'Unknown error'));
     } finally {
       setIsLoggingOut(false);
       setShowLogoutConfirm(false);
@@ -277,7 +277,7 @@ export default function ManageShops() {
         body: JSON.stringify({ action })
       });
 
-      const { success, error } = await response.json();
+      const { error } = await response.json();
       
       if (error) throw new Error(error);
       
@@ -285,8 +285,8 @@ export default function ManageShops() {
       fetchAccountRequests(); // Refresh the list
       fetchShops(); // Refresh shops in case new one was created
       fetchOwners(); // Refresh owners in case new one was created
-    } catch (error: any) {
-      toast.error(`Failed to ${action} request: ${error.message}`);
+    } catch (error) {
+      toast.error(`Failed to ${action} request: ${(error instanceof Error ? error.message : 'Unknown error')}`);
     } finally {
       setIsProcessingRequest(null);
     }
@@ -319,7 +319,7 @@ export default function ManageShops() {
         })
       });
       
-      const { shop, error } = await response.json();
+      const { error } = await response.json();
       
       if (error) throw new Error(error);
       
@@ -327,8 +327,8 @@ export default function ManageShops() {
       resetShopForm();
       fetchShops();
       toast.success(editingShop ? "Shop updated" : "Shop added");
-    } catch (error: any) {
-      toast.error("Failed to save shop: " + error.message);
+    } catch (error) {
+      toast.error("Failed to save shop: " + (error instanceof Error ? error.message : 'Unknown error'));
     } finally {
       setIsSubmittingShop(false);
     }
@@ -349,8 +349,8 @@ export default function ManageShops() {
       setDeleteShopId(null);
       fetchShops();
       toast.success("Shop deleted");
-    } catch (error: any) {
-      toast.error("Failed to delete shop: " + error.message);
+    } catch (error) {
+      toast.error("Failed to delete shop: " + (error instanceof Error ? error.message : 'Unknown error'));
     }
   };
 
@@ -381,7 +381,7 @@ export default function ManageShops() {
         })
       });
       
-      const { branch, error } = await response.json();
+      const { error } = await response.json();
       
       if (error) throw new Error(error);
       
@@ -389,8 +389,8 @@ export default function ManageShops() {
       resetBranchForm();
       fetchShops();
       toast.success(editingBranch ? "Branch updated" : "Branch added");
-    } catch (error: any) {
-      toast.error("Failed to save branch: " + error.message);
+    } catch (error) {
+      toast.error("Failed to save branch: " + (error instanceof Error ? error.message : 'Unknown error'));
     } finally {
       setIsSubmittingBranch(false);
     }
@@ -411,8 +411,8 @@ export default function ManageShops() {
       setDeleteBranchId(null);
       fetchShops();
       toast.success("Branch deleted");
-    } catch (error: any) {
-      toast.error("Failed to delete branch: " + error.message);
+    } catch (error) {
+      toast.error("Failed to delete branch: " + (error instanceof Error ? error.message : 'Unknown error'));
     }
   };
 
@@ -446,7 +446,7 @@ export default function ManageShops() {
           })
         });
         
-        const { success, error, owner } = await response.json();
+        const { error} = await response.json();
         
         if (error) throw new Error(error);
         
@@ -478,7 +478,7 @@ export default function ManageShops() {
           })
         });
         
-        const { success, error } = await response.json();
+        const { error } = await response.json();
         
         if (error) throw new Error(error);
         
@@ -487,8 +487,8 @@ export default function ManageShops() {
         fetchOwners();
         toast.success("Owner added successfully");
       }
-    } catch (error: any) {
-      toast.error("Failed to save owner: " + error.message);
+    } catch (error) {
+      toast.error("Failed to save owner: " + (error instanceof Error ? error.message : 'Unknown error'));
     } finally {
       setIsSubmittingOwner(false);
     }
@@ -509,8 +509,8 @@ export default function ManageShops() {
       setDeleteOwnerId(null);
       fetchOwners();
       toast.success("Owner deleted");
-    } catch (error: any) {
-      toast.error("Failed to delete owner: " + error.message);
+    } catch (error) {
+      toast.error("Failed to delete owner: " + (error instanceof Error ? error.message : 'Unknown error'));
     }
   };
 
@@ -667,7 +667,7 @@ export default function ManageShops() {
                   </AlertDialogHeader>
                   <div className="py-4">
                     <p className="text-gray-600 text-center sm:text-left">
-                      Are you sure you want to logout? You'll need to login again to access the dashboard.
+                      Are you sure you want to logout? You&apos;ll need to login again to access the dashboard.
                     </p>
                   </div>
                   <AlertDialogFooter className="flex flex-row gap-3 sm:gap-0">

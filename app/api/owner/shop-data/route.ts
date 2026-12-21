@@ -30,8 +30,6 @@ export async function GET() {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
     }
 
-    console.log("🔐 Shop-data: User authenticated - ID:", user.id)
-
     // Use supabaseAdmin for role query (bypasses RLS)
     const { data: roleData, error: roleError } = await supabaseAdmin
       .from("user_roles")
@@ -42,13 +40,7 @@ export async function GET() {
           name
         )
       `)
-      .eq("user_id", user.id) as { data: UserRole[] | null, error: any }
-
-    console.log("📊 Shop-data role query result:", {
-      data: roleData,
-      error: roleError?.message,
-      count: roleData?.length
-    })
+      .eq("user_id", user.id) as { data: UserRole[] | null, error: { message: string } | null }
 
     if (roleError) {
       console.error("Role query error:", roleError)
@@ -60,14 +52,11 @@ export async function GET() {
     }
 
     const hasOwnerRole = roleData.some(role => role.roles?.name === 'owner')
-    console.log("🎭 Shop-data hasOwnerRole:", hasOwnerRole)
 
     if (!hasOwnerRole) {
-      console.log("User roles:", roleData.map(r => r.roles?.name))
+      
       return NextResponse.json({ error: "Owner access required" }, { status: 403 })
     }
-
-    console.log("✅ Owner verified, fetching shop data...")
 
     // Get shop data
     const { data: shop, error: shopError } = await supabaseAdmin
@@ -77,7 +66,7 @@ export async function GET() {
       .single()
 
     if (shopError || !shop) {
-      console.log("No shop found for owner:", user.id)
+      
       return NextResponse.json({ 
         shop: null, 
         branches: [], 
@@ -85,8 +74,6 @@ export async function GET() {
         error: "No shop found for this owner" 
       })
     }
-
-    console.log("🏪 Shop found:", shop.name)
 
     // Get branches
     const { data: branches, error: branchesError } = await supabaseAdmin
@@ -100,10 +87,8 @@ export async function GET() {
       console.error("Branches fetch error:", branchesError)
     }
 
-    console.log("📍 Found branches:", branches?.length || 0)
-
     // ✅ FIX: GET OPERATING HOURS FOR ALL BRANCHES
-    let operatingHours: any[] = []
+    let operatingHours = []
     
     if (branches && branches.length > 0) {
       const branchIds = branches.map(branch => branch.id)
@@ -117,8 +102,7 @@ export async function GET() {
         console.error("Operating hours fetch error:", hoursError)
       } else {
         operatingHours = hoursData || []
-        console.log("🕒 Found operating hours:", operatingHours.length)
-        console.log("📊 Operating hours sample:", operatingHours.slice(0, 2))
+
       }
     }
 
@@ -129,8 +113,8 @@ export async function GET() {
       error: null
     })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("Shop data error:", error)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }

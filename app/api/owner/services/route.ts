@@ -124,9 +124,9 @@ export async function GET(request: Request) {
       error: null
     })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("Services GET error:", error)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
 
@@ -193,7 +193,7 @@ export async function POST(request: Request) {
       const fileName = `${user.id}/${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`
       const filePath = `service-icons/${fileName}`
 
-      const { data: uploadData, error: uploadError } = await supabaseAdmin
+      const { error: uploadError } = await supabaseAdmin
         .storage
         .from('services')
         .upload(filePath, imageFile)
@@ -243,9 +243,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ service: transformedService, error: null })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("Services POST error:", error)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
 
@@ -340,7 +340,7 @@ export async function PUT(request: Request) {
       const fileName = `${user.id}/${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`
       const filePath = `service-icons/${fileName}`
 
-      const { data: uploadData, error: uploadError } = await supabaseAdmin
+      const { error: uploadError } = await supabaseAdmin
         .storage
         .from('services')
         .upload(filePath, imageFile)
@@ -376,9 +376,9 @@ export async function PUT(request: Request) {
 
     return NextResponse.json({ error: null })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("Services PUT error:", error)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
 
@@ -483,9 +483,9 @@ export async function PATCH(request: Request) {
 
     return NextResponse.json({ error: null })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("Services PATCH error:", error)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
 
@@ -564,8 +564,8 @@ export async function DELETE(request: Request) {
 
     return NextResponse.json({ error: null })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("Services DELETE error:", error)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }

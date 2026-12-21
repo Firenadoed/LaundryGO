@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
             </div>
           `
         });
-        console.log(`Email sent to ${report.customer_email} for report ${reportId}`);
+        
       } catch (emailError) {
         console.error('Failed to send email:', emailError);
         // Don't fail the request if email fails

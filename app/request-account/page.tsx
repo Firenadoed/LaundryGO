@@ -26,15 +26,15 @@ const MapComponent = dynamic(
 );
 
 // Success Modal Component
-function SuccessModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+function SuccessModal({ isOpen }: { isOpen: boolean; onClose: () => void }) {
   const [countdown, setCountdown] = useState(3);
   const router = useRouter();
 
-  useEffect(() => {
-    if (isOpen) {
-      setCountdown(3); // Reset countdown when modal opens
-    }
-  }, [isOpen]);
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
+    if (isOpen) setCountdown(3); // Reset countdown when modal opens
+  }
 
   useEffect(() => {
     if (isOpen && countdown > 0) {
@@ -338,7 +338,7 @@ export default function RequestAccountPage() {
         const data = await response.json();
         setMessage(data.error || "Something went wrong. Please try again.");
       }
-    } catch (error) {
+    } catch {
       setMessage("Network error. Please try again.");
     } finally {
       setIsSubmitting(false);
@@ -544,10 +544,10 @@ export default function RequestAccountPage() {
             <h3 className="text-lg font-semibold text-blue-900 mb-2">What happens next?</h3>
             <ul className="text-blue-800 space-y-1 text-sm">
               <li>• Submit your request using the form above</li>
-              <li>• You'll receive a confirmation email immediately</li>
+              <li>• You&apos;ll receive a confirmation email immediately</li>
               <li>• Our team will review your application within 24-48 hours</li>
-              <li>• We'll contact you for any additional information needed</li>
-              <li>• Once approved, you'll get access to your partner dashboard</li>
+              <li>• We&apos;ll contact you for any additional information needed</li>
+              <li>• Once approved, you&apos;ll get access to your partner dashboard</li>
             </ul>
           </div>
         </div>

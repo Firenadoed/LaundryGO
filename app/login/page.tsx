@@ -70,19 +70,19 @@ export default function LoginPage() {
       }
 
       if (result.success) {
-        console.log(`🔄 Redirecting to: ${result.redirectTo}`);
+        
         window.location.href = result.redirectTo;
       }
 
-    } catch (err: any) {
+    } catch (err) {
       let errorMessage = "Login failed. Please try again.";
       
-      if (err.name === 'AbortError') {
+      if (err instanceof Error && err.name === 'AbortError') {
         errorMessage = "Request timed out. Please check your connection.";
-      } else if (err.message.includes('credentials')) {
+      } else if ((err instanceof Error ? err.message : 'Unknown error').includes('credentials')) {
         errorMessage = "Invalid email or password.";
       } else {
-        errorMessage = err.message || errorMessage;
+        errorMessage = (err instanceof Error ? err.message : 'Unknown error') || errorMessage;
       }
 
       alert(errorMessage);

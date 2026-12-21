@@ -50,8 +50,6 @@ export async function GET() {
       return NextResponse.json({ authorized: false, error: "Not authenticated" })
     }
 
-    console.log("🔐 Employee check-auth: User authenticated - ID:", user.id)
-
     // Check for employee role
     const { data: roleData, error: roleError } = await supabaseAdmin
       .from("user_roles")
@@ -62,12 +60,7 @@ export async function GET() {
           name
         )
       `)
-      .eq("user_id", user.id) as { data: UserRole[] | null, error: any }
-
-    console.log("📊 Employee check-auth role query result:", {
-      hasRoles: !!roleData?.length,
-      error: roleError?.message
-    })
+      .eq("user_id", user.id) as { data: UserRole[] | null, error: { message: string } | null }
 
     if (roleError) {
       console.error("Employee Role query error:", roleError)
@@ -80,10 +73,9 @@ export async function GET() {
 
     // Check for employee role
     const hasEmployeeRole = roleData.some(role => role.roles?.name === 'employee')
-    console.log("🎭 Employee check-auth hasEmployeeRole:", hasEmployeeRole)
 
     if (!hasEmployeeRole) {
-      console.log("User roles:", roleData.map(r => r.roles?.name))
+      
       return NextResponse.json({ authorized: false, error: "Employee access required" })
     }
 
@@ -108,12 +100,7 @@ export async function GET() {
       `)
       .eq('user_id', user.id)
       .eq('is_active', true)
-      .eq('role_in_shop', 'employee') as { data: AssignmentWithJoins[] | null, error: any }
-
-    console.log("📋 Employee assignments result:", {
-      assignmentsCount: assignments?.length,
-      error: assignmentsError?.message
-    })
+      .eq('role_in_shop', 'employee') as { data: AssignmentWithJoins[] | null, error: { message: string } | null }
 
     if (assignmentsError) {
       console.error("Employee Assignments error:", assignmentsError)
@@ -128,8 +115,6 @@ export async function GET() {
       shop: assignment.shops,
       branch: assignment.shop_branches
     }));
-
-    console.log("✅ Employee auth successful for:", user.email)
 
     if (transformedAssignments.length === 0) {
       return NextResponse.json({ 
@@ -147,11 +132,11 @@ export async function GET() {
       assignments: transformedAssignments
     })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("Employee auth check error:", error)
     return NextResponse.json({ 
       authorized: false, 
-      error: error.message 
+      error: "Internal server error" 
     }, { status: 500 })
   }
 }

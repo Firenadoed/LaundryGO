@@ -7,31 +7,27 @@ export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  console.log('Starting owner update request...');
-  
+
   try {
     // 🔒 Use your existing auth utility
-    console.log('Verifying admin access...');
+    
     const authResult = await verifyAdminAccess()
     if (!authResult.authorized) {
-      console.log('Admin access denied:', authResult.error);
+      
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
-    console.log('Admin access verified for user:', authResult.userId);
 
     const { id } = await params;
-    console.log('Processing owner ID:', id);
-    
+
     // 🔒 Input validation
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
     if (!uuidRegex.test(id)) {
-      console.log('Invalid UUID format:', id);
+      
       return NextResponse.json({ error: "Invalid owner ID" }, { status: 400 })
     }
 
     const body = await request.json();
     const { full_name, email, shop_id } = body;
-    console.log('Update data:', { full_name, email, shop_id });
 
     // 🔒 Input validation
     if (!full_name?.trim() || !email?.trim()) {
@@ -51,7 +47,7 @@ export async function PUT(
     }
 
     // 🔒 Verify target user exists and is an owner
-    console.log('Verifying target user is an owner...');
+    
     const { data: targetUserRoles, error: rolesError } = await supabaseAdmin
       .from("user_roles")
       .select(`
@@ -67,14 +63,12 @@ export async function PUT(
       return NextResponse.json({ error: "Failed to verify user" }, { status: 500 })
     }
 
-    console.log('Target user roles:', targetUserRoles);
-
     if (!targetUserRoles || targetUserRoles.length === 0) {
       return NextResponse.json({ error: "User not found" }, { status: 404 })
     }
 
     const isOwner = targetUserRoles.some(userRole => 
-      (userRole.roles as any)?.name === 'owner'
+      ((Array.isArray(userRole.roles) ? userRole.roles[0] : userRole.roles) as unknown as { name: string } | undefined)?.name === 'owner'
     )
     
     if (!isOwner) {
@@ -82,7 +76,7 @@ export async function PUT(
     }
 
     // 🔒 Check for duplicate email (excluding current user)
-    console.log('Checking for duplicate email...');
+    
     const { data: duplicateUser, error: emailCheckError } = await supabaseAdmin
       .from('users')
       .select('id')
@@ -100,7 +94,7 @@ export async function PUT(
     }
 
     // Get current user data for audit logging
-    console.log('Getting current user data...');
+    
     const { data: currentUser, error: getUserError } = await supabaseAdmin
       .from('users')
       .select('full_name, email')
@@ -112,10 +106,8 @@ export async function PUT(
       return NextResponse.json({ error: "User not found" }, { status: 404 })
     }
 
-    console.log('Current user data:', currentUser);
-
     // Get current shop assignment for comparison
-    console.log('Getting current shop assignment...');
+    
     const { data: currentAssignment, error: assignmentError } = await supabaseAdmin
       .from('shop_user_assignments')
       .select('id, shop_id')
@@ -128,10 +120,9 @@ export async function PUT(
     }
 
     const currentShopId = currentAssignment?.shop_id || null;
-    console.log('Current shop assignment:', currentAssignment);
 
     // Update the user in auth
-    console.log('Updating auth user...');
+    
     const { data: authUpdate, error: authError } = await supabaseAdmin.auth.admin.updateUserById(
       id,
       { 
@@ -149,10 +140,8 @@ export async function PUT(
       }, { status: 500 })
     }
 
-    console.log('Auth update successful');
-
     // Update the public.users table
-    console.log('Updating public users table...');
+    
     const { error: usersTableError } = await supabaseAdmin
       .from('users')
       .update({ 
@@ -169,15 +158,12 @@ export async function PUT(
       }, { status: 500 })
     }
 
-    console.log('Public users table updated successfully');
-
     // Handle shop assignment if shop_id provided
     let updatedShopId = currentShopId;
     let newShopName = null;
 
     if (shop_id) {
-      console.log('Processing shop assignment for shop:', shop_id);
-      
+
       // Validate new shop exists
       const { data: newShop, error: shopError } = await supabaseAdmin
         .from('shops')
@@ -190,7 +176,6 @@ export async function PUT(
         return NextResponse.json({ error: "Shop not found" }, { status: 404 })
       }
 
-      console.log('New shop found:', newShop);
       newShopName = newShop.name;
 
       // Prepare assignment data according to your schema
@@ -212,7 +197,7 @@ export async function PUT(
           .eq('id', currentAssignment.id)
 
         assignmentUpdateError = error;
-        console.log('Updated existing shop assignment');
+        
       } else {
         // Insert new assignment
         const { error } = await supabaseAdmin
@@ -220,7 +205,7 @@ export async function PUT(
           .insert(assignmentData)
 
         assignmentUpdateError = error;
-        console.log('Created new shop assignment');
+        
       }
 
       if (assignmentUpdateError) {
@@ -232,7 +217,7 @@ export async function PUT(
 
       // Clear previous shop ownership if changing shops
       if (currentShopId && currentShopId !== shop_id) {
-        console.log('Clearing previous shop ownership for shop:', currentShopId);
+        
         const { error: clearOwnerError } = await supabaseAdmin
           .from('shops')
           .update({ owner_id: null })
@@ -245,7 +230,7 @@ export async function PUT(
       }
 
       // Update new shop ownership
-      console.log('Setting new shop ownership for shop:', shop_id);
+      
       const { error: shopOwnerError } = await supabaseAdmin
         .from('shops')
         .update({ owner_id: id })
@@ -259,11 +244,10 @@ export async function PUT(
       }
 
       updatedShopId = shop_id;
-      console.log('Shop assignment updated successfully');
+      
     } else if (currentShopId) {
       // If no shop_id provided but user currently has a shop, remove the assignment
-      console.log('Removing shop assignment...');
-      
+
       // Delete the shop_user_assignment
       const { error: deleteAssignmentError } = await supabaseAdmin
         .from('shop_user_assignments')
@@ -288,13 +272,12 @@ export async function PUT(
       }
 
       updatedShopId = null;
-      console.log('Shop assignment removed successfully');
+      
     }
 
     // 🔒 Audit log the update
     try {
-      console.log('Creating audit log...');
-      
+
       // Get current shop name for audit log
       let currentShopName = null;
       if (currentShopId) {
@@ -330,14 +313,11 @@ export async function PUT(
           user_agent: request.headers.get('user-agent') || 'unknown',
           created_at: new Date().toISOString()
         })
-      
-      console.log('Audit log created successfully');
+
     } catch (auditError) {
       console.error('Audit log error:', auditError);
       // Don't fail the request if audit logging fails
     }
-
-    console.log('Owner update completed successfully');
 
     return NextResponse.json({ 
       success: true, 
@@ -349,7 +329,7 @@ export async function PUT(
       }
     });
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('Unexpected error in owner update:', error);
     return NextResponse.json({ 
       error: "Internal server error" 

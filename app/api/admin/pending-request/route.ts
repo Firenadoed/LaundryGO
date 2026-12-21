@@ -8,9 +8,9 @@ async function verifyAdminAccess() {
   try {
     const supabaseAuth = await supabaseServer()
     
-    const { data: { session }, error: sessionError } = await supabaseAuth.auth.getSession()
+    const { data: { user }, error: userError } = await supabaseAuth.auth.getUser()
     
-    if (sessionError || !session) {
+    if (userError || !user) {
       return { authorized: false, error: "Not authenticated", status: 401 }
     }
 
@@ -24,7 +24,7 @@ async function verifyAdminAccess() {
           name
         )
       `)
-      .eq("user_id", session.user.id)
+      .eq("user_id", user.id)
 
     if (roleError) {
       return { authorized: false, error: "Failed to check permissions", status: 500 }
@@ -42,10 +42,10 @@ async function verifyAdminAccess() {
 
     return { 
       authorized: true, 
-      userId: session.user.id
+      userId: user.id
     }
 
-  } catch (error: any) {
+  } catch {
     return { authorized: false, error: "Authentication failed", status: 500 }
   }
 }
@@ -92,12 +92,12 @@ export async function GET(request: NextRequest) {
           user_agent: request.headers.get('user-agent') || 'unknown',
           created_at: new Date().toISOString()
         });
-    } catch (auditError) {
+    } catch {
       // Don't fail the request if audit logging fails
     }
 
     return NextResponse.json({ requests: requests || [] }, { status: 200 });
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

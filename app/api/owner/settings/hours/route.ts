@@ -65,7 +65,7 @@ export async function PUT(request: Request) {
       message: 'Operating hours updated successfully'
     })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('Hours update error:', error)
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })
   }

@@ -94,12 +94,12 @@ export async function PUT(
           description: `Updated shop: ${shop.name}`,
           created_at: new Date().toISOString()
         })
-    } catch (auditError) {
+    } catch {
       // Don't fail the request if audit logging fails
     }
 
     return NextResponse.json({ shop })
-  } catch (error: any) {
+  } catch {
     return NextResponse.json({ error: "Failed to update shop" }, { status: 500 })
   }
 }
@@ -142,7 +142,7 @@ export async function DELETE(
     // [Keep your existing deletion code but wrap each operation in try-catch]
     
     // Example of secured deletion approach:
-    let deletionErrors = []
+    const deletionErrors = []
 
     try {
       // 1. Delete order history related to this shop
@@ -153,7 +153,7 @@ export async function DELETE(
 
       if (orderHistoryError) deletionErrors.push(`Order history: ${orderHistoryError.message}`)
     } catch (error) {
-      deletionErrors.push(`Order history: ${error.message}`)
+      deletionErrors.push(`Order history: ${error instanceof Error ? (error instanceof Error ? error.message : 'Unknown error') : 'Unknown error'}`)
     }
 
     // Continue with other deletion operations...
@@ -169,7 +169,7 @@ export async function DELETE(
       if (finalDeleteError) {
         return NextResponse.json({ error: "Failed to delete shop" }, { status: 500 })
       }
-    } catch (error) {
+    } catch {
       return NextResponse.json({ error: "Failed to delete shop" }, { status: 500 })
     }
 
@@ -188,7 +188,7 @@ export async function DELETE(
           user_agent: request.headers.get('user-agent') || 'unknown',
           created_at: new Date().toISOString()
         })
-    } catch (auditError) {
+    } catch {
       // Log audit failure but don't fail the request
     }
 
@@ -198,7 +198,7 @@ export async function DELETE(
       partialErrors: deletionErrors.length > 0 ? deletionErrors : undefined
     })
 
-  } catch (error: any) {
+  } catch {
     return NextResponse.json({ error: "Failed to delete shop" }, { status: 500 })
   }
 }

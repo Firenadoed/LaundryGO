@@ -19,18 +19,16 @@ export async function GET() {
     // Use the same server client for session check as in login
     const supabaseAuth = await supabaseServer()
     
-    const { data: { session }, error: sessionError } = await supabaseAuth.auth.getSession()
+    const { data: { user }, error: userError } = await supabaseAuth.auth.getUser()
     
-    if (sessionError) {
-      console.error("Session error:", sessionError)
+    if (userError) {
+      console.error("Session error:", userError)
       return NextResponse.json({ authorized: false, error: "Session error" })
     }
     
-    if (!session) {
+    if (!user) {
       return NextResponse.json({ authorized: false, error: "Not authenticated" })
     }
-
-    console.log("🔐 Owner check-auth: User authenticated - ID:", session.user.id)
 
     // Use supabaseAdmin for role query (bypasses RLS)
     const { data: roleData, error: roleError } = await supabaseAdmin
@@ -42,13 +40,7 @@ export async function GET() {
           name
         )
       `)
-      .eq("user_id", session.user.id) as { data: UserRole[] | null, error: any }
-
-    console.log("📊 Owner check-auth role query result:", {
-      data: roleData,
-      error: roleError?.message,
-      count: roleData?.length
-    })
+      .eq("user_id", user.id) as { data: UserRole[] | null, error: { message: string } | null }
 
     if (roleError) {
       console.error("Role query error:", roleError)
@@ -61,28 +53,25 @@ export async function GET() {
 
     // CORRECTED: roles is an object, not array
     const hasOwnerRole = roleData.some(role => role.roles?.name === 'owner')
-    console.log("🎭 Owner check-auth hasOwnerRole:", hasOwnerRole)
 
     if (!hasOwnerRole) {
-      console.log("User roles:", roleData.map(r => r.roles?.name))
+      
       return NextResponse.json({ authorized: false, error: "Owner access required" })
     }
-
-    console.log("✅ Owner auth successful for:", session.user.email)
 
     return NextResponse.json({ 
       authorized: true,
       user: {
-        id: session.user.id,
-        email: session.user.email
+        id: user.id,
+        email: user.email
       }
     })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("Owner auth check error:", error)
     return NextResponse.json({ 
       authorized: false, 
-      error: error.message 
+      error: "Internal server error" 
     }, { status: 500 })
   }
 }

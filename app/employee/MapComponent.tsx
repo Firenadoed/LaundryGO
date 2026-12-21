@@ -4,8 +4,10 @@ import { useEffect, useRef, useState, memo } from 'react'; // ✅ Added memo
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
+const DUMAguete_COORDS: [number, number] = [9.3103, 123.3081];
+
 // Fix for default markers in Leaflet
-delete (L.Icon.Default.prototype as any)._getIconUrl;
+delete (L.Icon.Default.prototype as unknown as { _getIconUrl?: unknown })._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
   iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
@@ -26,7 +28,6 @@ function MapComponent({ onLocationSelect, selectedLat, selectedLng }: MapCompone
   const [isMapReady, setIsMapReady] = useState(false);
 
   // Dumaguete City coordinates
-  const DUMAguete_COORDS: [number, number] = [9.3103, 123.3081];
   const DUMAguete_ZOOM = 13;
 
   useEffect(() => {

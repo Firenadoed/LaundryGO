@@ -24,9 +24,9 @@ export default function ResetPasswordPage() {
   useEffect(() => {
     const checkSession = async () => {
       const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
+      const { data: { user } } = await supabase.auth.getUser();
       
-      if (session) {
+      if (user) {
         setHasValidSession(true);
       } else {
         setError("Invalid or expired reset link. Please request a new password reset.");
@@ -70,8 +70,8 @@ export default function ResetPasswordPage() {
         router.push('/login');
       }, 3000);
 
-    } catch (err: any) {
-      setError(err.message || "Failed to reset password. Please try again.");
+    } catch (err) {
+      setError((err instanceof Error ? err.message : 'Unknown error') || "Failed to reset password. Please try again.");
     } finally {
       setLoading(false);
     }

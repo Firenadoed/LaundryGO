@@ -46,7 +46,7 @@ export async function PUT(request: Request) {
       .eq('branch_id', branchId)
 
     // Insert new contacts
-    const contactsToInsert = contacts.map((contact: any) => ({
+    const contactsToInsert = contacts.map((contact: { contact_type: string; value: string; is_primary: boolean }) => ({
       branch_id: branchId,
       contact_type: contact.contact_type,
       value: contact.value,
@@ -67,7 +67,7 @@ export async function PUT(request: Request) {
       message: 'Contacts updated successfully'
     })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('Contacts update error:', error)
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })
   }

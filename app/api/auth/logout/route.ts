@@ -17,7 +17,7 @@ export async function POST() {
       message: 'Logged out successfully'
     })
     
-  } catch (error: any) {
+  } catch (error) {
     console.error('Logout error:', error)
     return NextResponse.json({ 
       error: 'Logout failed' 

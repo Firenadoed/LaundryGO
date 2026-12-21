@@ -6,15 +6,15 @@ import { NextResponse } from 'next/server'
 // POST /api/admin/branches - Create new branch (Admin only)
 export async function POST(request: Request) {
   try {
-    console.log('Starting branch creation request...');
+    
     
     // 🔒 Verify admin authentication and authorization
     const authResult = await verifyAdminAccess()
     if (!authResult.authorized) {
-      console.log('Admin access denied:', authResult.error);
+      
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
-    console.log('Admin access verified for user:', authResult.userId);
+    
 
     // 🔒 Safe JSON parsing
     let requestBody;
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     }
 
     const { shop_id, name, address, latitude, longitude } = requestBody;
-    console.log('Creating branch with data:', { shop_id, name, address, latitude, longitude });
+    
     
     // 🔒 Input validation
     if (!shop_id || !name?.trim() || !address?.trim()) {
@@ -66,7 +66,7 @@ export async function POST(request: Request) {
     }
 
     // 🔒 Verify shop exists
-    console.log('Verifying shop exists:', shop_id);
+    
     const { data: shop, error: shopError } = await supabaseAdmin
       .from('shops')
       .select('id, name')
@@ -79,7 +79,7 @@ export async function POST(request: Request) {
     }
 
     // 🔒 Check for duplicate branch names in same shop
-    console.log('Checking for duplicate branch names...');
+    
     const { data: existingBranch, error: duplicateError } = await supabaseAdmin
       .from('shop_branches')
       .select('id')
@@ -97,7 +97,7 @@ export async function POST(request: Request) {
     }
 
     // Create the branch
-    console.log('Creating branch in database...');
+    
     const { data: branch, error } = await supabaseAdmin
       .from('shop_branches')
       .insert([{ 
@@ -116,11 +116,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Failed to create branch" }, { status: 500 })
     }
 
-    console.log('Branch created successfully:', branch.id);
+    
 
     // 🔒 Audit log the branch creation
     try {
-      console.log('Creating audit log...');
+      
       await supabaseAdmin
         .from('admin_audit_logs')
         .insert({
@@ -134,14 +134,14 @@ export async function POST(request: Request) {
           user_agent: request.headers.get('user-agent') || 'unknown',
           created_at: new Date().toISOString()
         })
-      console.log('Audit log created successfully');
+      
     } catch (auditError) {
       console.error('Audit log error:', auditError);
       // Don't fail the request if audit logging fails
     }
 
     return NextResponse.json({ branch });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Unexpected error in branch creation:', error);
     return NextResponse.json({ error: "Failed to create branch" }, { status: 500 });
   }
@@ -150,12 +150,12 @@ export async function POST(request: Request) {
 // GET /api/admin/branches - Get all branches with pagination and filtering (Admin only)
 export async function GET(request: Request) {
   try {
-    console.log('Fetching branches...');
+    
     
     // 🔒 Verify admin authentication and authorization
     const authResult = await verifyAdminAccess()
     if (!authResult.authorized) {
-      console.log('Admin access denied:', authResult.error);
+      
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
@@ -165,7 +165,7 @@ export async function GET(request: Request) {
     const limit = parseInt(searchParams.get('limit') || '10')
     const search = searchParams.get('search')
 
-    console.log('Fetching branches with params:', { shop_id, page, limit, search });
+    
 
     // Validate pagination parameters
     if (page < 1 || limit < 1 || limit > 100) {
@@ -208,7 +208,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Failed to fetch branches" }, { status: 500 })
     }
 
-    console.log(`Fetched ${branches?.length || 0} branches`);
+    
 
     return NextResponse.json({
       branches,
@@ -219,7 +219,7 @@ export async function GET(request: Request) {
         totalPages: Math.ceil((count || 0) / limit)
       }
     })
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error fetching branches:', error);
     return NextResponse.json({ error: "Failed to fetch branches" }, { status: 500 })
   }

@@ -24,13 +24,9 @@ interface Order {
   amount: number;
   created_at: string;
   status: string | null;
-  items: any[];
+  items: Array<Record<string, unknown>>;
 }
 
-interface Shop {
-  id: string;
-  name: string;
-}
 
 interface Analytics {
   totalSales: number;
@@ -115,12 +111,10 @@ function DashboardContent() {
   useEffect(() => {
     const checkAuth = async () => {
       try {
-        console.log("🔄 Checking owner authentication...")
-        
+
         const response = await fetch('/api/owner/check-auth');
-        const { authorized, error, user } = await response.json();
-        
-        console.log('Owner auth check result:', { authorized, error, user });
+        const { authorized, error} = await response.json();
+
         
         if (!response.ok || !authorized) {
           toast.error(error || "Owner access required");
@@ -128,7 +122,6 @@ function DashboardContent() {
           return;
         }
 
-        console.log("✅ Owner authenticated, fetching data...")
         setIsAuthorized(true);
         
       } catch (error) {
@@ -150,7 +143,6 @@ function DashboardContent() {
     const fetchData = async () => {
       try {
         setLoading(true);
-        console.log("📡 Fetching owner dashboard data for branch:", selectedBranch.id, "period:", timePeriod);
 
         const response = await fetch(
           `/api/owner/dashboard-data?branch_id=${selectedBranch.id}&period=${timePeriod}`
@@ -160,17 +152,16 @@ function DashboardContent() {
         if (!response.ok) {
           throw new Error(data.error || "Failed to fetch data");
         }
-        
-        console.log("📊 API Response:", data);
+
         
         if (data.shop) {
           setShopName(data.shop.name);
-          console.log("🏪 Shop found:", data.shop.name)
+          
         } else {
-          console.log("❌ No shop found for this owner")
+          
         }
         
-        const parsedOrders = (data.orders || []).map((o: any) => ({
+        const parsedOrders = (data.orders || []).map((o: typeof data.orders[number]) => ({
           id: o.id,
           customer_name: o.customer_name,
           method: o.method,
@@ -184,14 +175,13 @@ function DashboardContent() {
         
         if (data.analytics) {
           setAnalytics(data.analytics);
-          console.log("📈 Analytics loaded:", data.analytics);
+          
         }
+
         
-        console.log("📦 Orders loaded:", parsedOrders.length)
-        
-      } catch (error: any) {
+      } catch (error) {
         console.error("Error fetching data:", error);
-        toast.error("Failed to load dashboard data: " + error.message);
+        toast.error("Failed to load dashboard data: " + (error instanceof Error ? error.message : 'Unknown error'));
       } finally {
         setLoading(false);
       }
@@ -209,7 +199,6 @@ function DashboardContent() {
     const fetchActivityLogs = async () => {
       try {
         setLogsLoading(true);
-        console.log("📝 Fetching activity logs for branch:", selectedBranch.id);
 
         const response = await fetch(
           `/api/owner/activity-logs?branch_id=${selectedBranch.id}&limit=${logsPerPage}&page=${logsPage}`
@@ -219,12 +208,11 @@ function DashboardContent() {
         if (!response.ok) {
           throw new Error(data.error || "Failed to fetch activity logs");
         }
-        
-        console.log("📝 Activity logs loaded:", data.logs?.length || 0);
+
         setActivityLogs(data.logs || []);
         setHasMoreLogs(data.hasMore || false);
         
-      } catch (error: any) {
+      } catch (error) {
         console.error("Error fetching activity logs:", error);
       } finally {
         setLogsLoading(false);
@@ -337,8 +325,7 @@ function DashboardContent() {
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-      
-      
+
     } catch (error) {
       console.error('Export error:', error);
       toast.error('Failed to export report');
@@ -593,7 +580,7 @@ function DashboardContent() {
         </Card>
       </div>
 
-      <Tabs value={timePeriod} onValueChange={(value) => setTimePeriod(value as any)} className="w-full">
+      <Tabs value={timePeriod} onValueChange={(value) => setTimePeriod(value as Parameters<typeof setTimePeriod>[0])} className="w-full">
         <TabsList className="flex flex-wrap justify-center gap-2 mb-4">
           <TabsTrigger value="daily">Daily</TabsTrigger>
           <TabsTrigger value="weekly">Weekly</TabsTrigger>

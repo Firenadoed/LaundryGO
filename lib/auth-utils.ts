@@ -35,8 +35,8 @@ export async function verifyAdminAccess(): Promise<AuthResult> {
     }
 
     // Handle the data structure safely
-    const hasAdminRole = (roleData as any[])?.some((userRole: any) => {
-      const role = userRole.roles;
+    const hasAdminRole = (roleData)?.some((userRole) => {
+      const role = userRole.roles as unknown as { name: string } | { name: string }[] | null;
       const roleName = Array.isArray(role) ? role[0]?.name : role?.name;
       return roleName === 'admin' || roleName === 'superadmin';
     })
@@ -50,7 +50,7 @@ export async function verifyAdminAccess(): Promise<AuthResult> {
       userId: user.id
     }
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("Admin auth - Unexpected error:", error)
     return { authorized: false, error: "Authentication failed", status: 500 }
   }
@@ -73,8 +73,8 @@ export async function hasRole(userId: string, roleName: string): Promise<boolean
       .select(`roles(name)`)
       .eq("user_id", userId)
 
-    return (roleData as any[])?.some((userRole: any) => {
-      const role = userRole.roles;
+    return (roleData)?.some((userRole) => {
+      const role = userRole.roles as unknown as { name: string } | { name: string }[] | null;
       const currentRoleName = Array.isArray(role) ? role[0]?.name : role?.name;
       return currentRoleName === roleName;
     }) || false
@@ -93,10 +93,10 @@ export async function getUserRoles(userId: string): Promise<string[]> {
       .select(`roles(name)`)
       .eq("user_id", userId)
 
-    return (roleData as any[])?.map((userRole: any) => {
-      const role = userRole.roles;
+    return (roleData)?.map((userRole) => {
+      const role = userRole.roles as unknown as { name: string } | { name: string }[] | null;
       return Array.isArray(role) ? role[0]?.name : role?.name;
-    }).filter(Boolean) || []
+    }).filter((name): name is string => Boolean(name)) || []
 
   } catch (error) {
     console.error("getUserRoles error:", error)

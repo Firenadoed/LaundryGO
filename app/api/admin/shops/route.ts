@@ -49,7 +49,7 @@ export async function GET() {
     }))
 
     return NextResponse.json({ shops: transformedShops })
-  } catch (error: any) {
+  } catch {
     return NextResponse.json({ error: "Failed to fetch shops" }, { status: 500 })
   }
 }
@@ -117,12 +117,12 @@ export async function POST(request: Request) {
           description: `Created shop: ${shop.name}`,
           created_at: new Date().toISOString()
         })
-    } catch (auditError) {
+    } catch {
       // Don't fail the request if audit logging fails
     }
 
     return NextResponse.json({ shop })
-  } catch (error: any) {
+  } catch {
     return NextResponse.json({ error: "Failed to create shop" }, { status: 500 })
   }
 }

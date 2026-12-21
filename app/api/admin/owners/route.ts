@@ -29,7 +29,7 @@ export async function GET() {
     }
 
     return NextResponse.json({ owners: owners || [] })
-  } catch (error: any) {
+  } catch {
     return NextResponse.json({ error: "Failed to fetch owners" }, { status: 500 })
   }
 }
@@ -209,7 +209,7 @@ export async function POST(request: Request) {
           description: `Created owner ${full_name.trim()} for shop: ${shop.name}`,
           created_at: new Date().toISOString()
         })
-    } catch (auditError) {
+    } catch {
       // Don't fail the request if audit logging fails
     }
 
@@ -224,7 +224,7 @@ export async function POST(request: Request) {
       }
     })
 
-  } catch (error: any) {
+  } catch {
     return NextResponse.json({ error: "Failed to create owner" }, { status: 500 })
   }
 }

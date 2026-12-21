@@ -1,9 +1,10 @@
 "use client"
+/* eslint-disable @next/next/no-img-element -- dynamic user-uploaded/data-URL images only */
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import DashboardLayout from "@/components/dashboard-layout"
-import { Card, CardHeader, CardTitle, CardContent } from "@/lib/ui/card"
+import { Card} from "@/lib/ui/card"
 import { Button } from "@/lib/ui/button"
 import { Input } from "@/lib/ui/input"
 import { Switch } from "@/lib/ui/switch"
@@ -26,28 +27,9 @@ const TileLayer = dynamic(
   { ssr: false }
 )
 
-const Marker = dynamic(
-  () => import('react-leaflet').then((mod) => mod.Marker),
-  { ssr: false }
-)
-
-// Dynamically import the useMapEvents hook
+// Dynamically import the click-to-select marker (client-only, uses leaflet)
 const LocationMarker = dynamic(
-  () => Promise.resolve(({ onLocationSelect }: { onLocationSelect: (lat: number, lng: number, address: string) => void }) => {
-    const { useMapEvents } = require('react-leaflet')
-    const [position, setPosition] = useState<[number, number] | null>(null)
-
-    useMapEvents({
-      click(e: any) {
-        const { lat, lng } = e.latlng
-        setPosition([lat, lng])
-        const address = `Lat: ${lat.toFixed(6)}, Lng: ${lng.toFixed(6)}`
-        onLocationSelect(lat, lng, address)
-      },
-    })
-
-    return position === null ? null : <Marker position={position} />
-  }),
+  () => import('@/components/location-marker').then((mod) => mod.LocationMarker),
   { ssr: false }
 )
 
@@ -91,8 +73,8 @@ const DAYS = [
 function SettingsContent() {
   const { selectedBranch, branchChangeTrigger, allBranches, updateBranch, deleteBranch, refreshBranches } = useBranch()
   const [shop, setShop] = useState<Shop | null>(null)
-  const [contacts, setContacts] = useState<Contact[]>([])
-  const [operatingHours, setOperatingHours] = useState<OperatingHours[]>([])
+  const [, setContacts] = useState<Contact[]>([])
+  const [, setOperatingHours] = useState<OperatingHours[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [currentBranchName, setCurrentBranchName] = useState<string>('')
@@ -125,18 +107,7 @@ function SettingsContent() {
   const [contactsData, setContactsData] = useState<Contact[]>([])
   const [hoursData, setHoursData] = useState<OperatingHours[]>([])
 
-  // Fix Leaflet icons only in browser
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const L = require('leaflet')
-      delete (L.Icon.Default.prototype as any)._getIconUrl
-      L.Icon.Default.mergeOptions({
-        iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
-        iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
-        shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
-      })
-    }
-  }, [])
+  // Leaflet icon fix lives in components/location-marker.tsx (client-only chunk)
 
   // Fetch shop settings data
   useEffect(() => {
@@ -145,7 +116,7 @@ function SettingsContent() {
     const fetchSettingsData = async () => {
       try {
         setLoading(true)
-        console.log("📡 Fetching settings data for branch:", selectedBranch.id)
+        
 
         const response = await fetch(`/api/owner/settings?branch_id=${selectedBranch.id}`)
         const { shop, contacts, operatingHours, error } = await response.json()
@@ -192,8 +163,8 @@ function SettingsContent() {
 
         setHoursData(initializeHoursData(operatingHours || []))
 
-        console.log("✅ Settings data loaded")
-      } catch (error: any) {
+        
+      } catch (error) {
         console.error("Error fetching settings:", error)
         toast.error("Failed to load settings")
       } finally {
@@ -294,7 +265,7 @@ function SettingsContent() {
       }
 
       // Update operating hours
-      console.log("📅 Saving operating hours:", hoursData)
+      
       const hoursResponse = await fetch('/api/owner/settings/hours', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -317,9 +288,9 @@ function SettingsContent() {
       setContacts(contactsData)
       setOperatingHours(hoursData)
 
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error saving settings:", error)
-      toast.error(error.message || "Failed to save settings")
+      toast.error((error instanceof Error ? error.message : 'Unknown error') || "Failed to save settings")
     } finally {
       setSaving(false)
     }
@@ -344,14 +315,14 @@ function SettingsContent() {
   }
 
   // Update contact
-  const updateContact = (index: number, field: string, value: any) => {
+  const updateContact = (index: number, field: string, value: string | boolean) => {
     setContactsData(prev => prev.map((contact, i) => 
       i === index ? { ...contact, [field]: value } : contact
     ))
   }
 
   // Update operating hours - FIXED VERSION
-  const updateHours = (dayOfWeek: number, field: string, value: any) => {
+  const updateHours = (dayOfWeek: number, field: string, value: string | boolean) => {
     setHoursData(prev => {
       const updated = prev.map(hour => {
         if (hour.day_of_week === dayOfWeek) {
@@ -359,7 +330,7 @@ function SettingsContent() {
           if (field === 'is_closed') {
             return {
               ...hour,
-              is_closed: value,
+              is_closed: value as boolean,
               // Set default times when opening
               open_time: value === false && !hour.open_time ? '09:00' : hour.open_time,
               close_time: value === false && !hour.close_time ? '17:00' : hour.close_time
@@ -370,7 +341,7 @@ function SettingsContent() {
         return hour
       })
       
-      console.log(`Updated day ${dayOfWeek}, ${field}:`, value, updated.find(h => h.day_of_week === dayOfWeek))
+      
       return updated
     })
   }
@@ -422,9 +393,9 @@ function SettingsContent() {
       })
       setIsCreateBranchOpen(false)
 
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error creating branch:', error)
-      toast.error(error.message || 'Failed to create branch')
+      toast.error((error instanceof Error ? error.message : 'Unknown error') || 'Failed to create branch')
     } finally {
       setCreatingBranch(false)
     }
@@ -468,8 +439,8 @@ function SettingsContent() {
       setIsEditBranchOpen(false)
       setEditingBranch(null)
       setNewBranchData({ name: '', address: '', latitude: '', longitude: '', locationAddress: '' })
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to update branch')
+    } catch (error) {
+      toast.error((error instanceof Error ? error.message : 'Unknown error') || 'Failed to update branch')
     }
   }
 
@@ -489,8 +460,8 @@ function SettingsContent() {
     try {
       await deleteBranch(branchId)
       toast.success('Branch deleted successfully!')
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to delete branch')
+    } catch (error) {
+      toast.error((error instanceof Error ? error.message : 'Unknown error') || 'Failed to delete branch')
     } finally {
       setDeletingBranch(null)
     }
@@ -504,8 +475,8 @@ function SettingsContent() {
         is_active: !branch.is_active
       })
       toast.success(`Branch ${!branch.is_active ? 'activated' : 'deactivated'} successfully!`)
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to update branch status')
+    } catch (error) {
+      toast.error((error instanceof Error ? error.message : 'Unknown error') || 'Failed to update branch status')
     } finally {
       setTogglingBranch(null)
     }

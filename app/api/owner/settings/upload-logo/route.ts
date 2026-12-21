@@ -4,8 +4,7 @@ import { NextResponse } from 'next/server'
 
 export async function POST(request: Request) {
   try {
-    console.log('🔄 Starting shop logo upload process...')
-    
+
     const supabaseAuth = await supabaseServer()
     const { data: { user }, error: authError } = await supabaseAuth.auth.getUser()
 
@@ -14,20 +13,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
     }
 
-    console.log('✅ User authenticated:', user.id)
-
     const formData = await request.formData()
     const file = formData.get('file') as File
 
     if (!file) {
       return NextResponse.json({ error: 'No file provided' }, { status: 400 })
     }
-
-    console.log('📁 File details:', {
-      fileName: file.name,
-      fileSize: file.size,
-      fileType: file.type
-    })
 
     // Get the user's shop (with current logo URL)
     const { data: shop, error: shopError } = await supabaseAdmin
@@ -45,8 +36,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No shop found for this user" }, { status: 404 })
     }
 
-    console.log('🏪 Shop found:', shop.name)
-    console.log('🗑️ Current logo URL:', shop.logo_url)
+    
 
     // Validate file
     const validTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
@@ -64,13 +54,31 @@ export async function POST(request: Request) {
       }, { status: 400 })
     }
 
+    // Verify magic bytes match the declared type (file.type is client-supplied)
+    const header = new Uint8Array(await file.slice(0, 12).arrayBuffer())
+    const isJpeg = header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff
+    const isPng =
+      header[0] === 0x89 && header[1] === 0x50 && header[2] === 0x4e && header[3] === 0x47
+    const isWebp =
+      String.fromCharCode(...header.slice(0, 4)) === 'RIFF' &&
+      String.fromCharCode(...header.slice(8, 12)) === 'WEBP'
+    const signatureValid =
+      ((file.type === 'image/jpeg' || file.type === 'image/jpg') && isJpeg) ||
+      (file.type === 'image/png' && isPng) ||
+      (file.type === 'image/webp' && isWebp)
+    if (!signatureValid) {
+      return NextResponse.json({
+        error: 'Invalid file type. Please upload JPEG, PNG, or WebP image.'
+      }, { status: 400 })
+    }
+
     // DELETE OLD LOGO IF EXISTS
     if (shop.logo_url) {
       try {
         // Extract filename from current logo URL
         const currentLogoPath = shop.logo_url.split('/').pop()
         if (currentLogoPath) {
-          console.log('🗑️ Deleting old logo:', currentLogoPath)
+          
           const { error: deleteError } = await supabaseAdmin.storage
             .from('shop-logos')
             .remove([`${shop.id}/${currentLogoPath}`])
@@ -79,7 +87,7 @@ export async function POST(request: Request) {
             console.warn('⚠️ Could not delete old logo:', deleteError.message)
             // Continue with upload even if delete fails
           } else {
-            console.log('✅ Old logo deleted successfully')
+            
           }
         }
       } catch (deleteError) {
@@ -92,13 +100,11 @@ export async function POST(request: Request) {
     const fileExt = file.name.split('.').pop()?.toLowerCase() || 'png'
     const fileName = `${shop.id}/logo-${Date.now()}.${fileExt}`
 
-    console.log('📤 Uploading new file to storage:', fileName)
-
     // Convert file to buffer
     const fileBuffer = await file.arrayBuffer()
 
     // Upload to Supabase Storage
-    const { data: uploadData, error: uploadError } = await supabaseAdmin.storage
+    const { error: uploadError } = await supabaseAdmin.storage
       .from('shop-logos')
       .upload(fileName, fileBuffer, {
         contentType: file.type,
@@ -108,18 +114,14 @@ export async function POST(request: Request) {
     if (uploadError) {
       console.error('❌ Storage upload error:', uploadError)
       return NextResponse.json({ 
-        error: `Failed to upload logo: ${uploadError.message}` 
+        error: 'Failed to upload logo' 
       }, { status: 500 })
     }
-
-    console.log('✅ File uploaded successfully')
 
     // Get public URL
     const { data: { publicUrl } } = supabaseAdmin.storage
       .from('shop-logos')
       .getPublicUrl(fileName)
-
-    console.log('🔗 New public URL:', publicUrl)
 
     // Update shop with new logo URL
     const { error: updateError } = await supabaseAdmin
@@ -138,7 +140,7 @@ export async function POST(request: Request) {
         await supabaseAdmin.storage
           .from('shop-logos')
           .remove([fileName])
-        console.log('🧹 Cleaned up new file due to update failure')
+        
       } catch (deleteError) {
         console.error('Failed to cleanup uploaded file:', deleteError)
       }
@@ -148,17 +150,15 @@ export async function POST(request: Request) {
       }, { status: 500 })
     }
 
-    console.log('✅ Shop logo updated successfully')
-
     return NextResponse.json({ 
       url: publicUrl,
       message: 'Shop logo uploaded successfully'
     })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('💥 Unexpected error:', error)
     return NextResponse.json({ 
-      error: `Upload failed: ${error.message}` 
+      error: `Upload failed: ${(error instanceof Error ? error.message : 'Unknown error')}` 
     }, { status: 500 })
   }
 }

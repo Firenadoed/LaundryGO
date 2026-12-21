@@ -52,7 +52,7 @@ export async function verifyOwnerAccess(): Promise<AuthResult> {
       branchId: assignment.branch_id || undefined
     }
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("Owner auth - Unexpected error:", error)
     return { authorized: false, error: "Authentication failed", status: 500 }
   }

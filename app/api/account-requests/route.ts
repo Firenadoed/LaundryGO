@@ -1,11 +1,20 @@
 // app/api/account-requests/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { sendEmailNodemailer } from '@/lib/nodemailer';
-import { createClient } from '@/lib/supabaseClient'; // Use regular client
+import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { rateLimit } from '@/lib/rate-limit';
 
-const supabase = createClient();
+const supabase = supabaseAdmin;
 export async function POST(request: NextRequest) {
   try {
+    const { success } = await rateLimit(request, { limit: 5, windowMs: 60 * 1000 });
+    if (!success) {
+      return NextResponse.json(
+        { error: 'Too many requests. Please try again later.' },
+        { status: 429 }
+      );
+    }
+
     // 🔒 Request size validation
     const contentLength = request.headers.get('content-length');
     if (contentLength && parseInt(contentLength) > 10000) {
@@ -86,7 +95,7 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
       }
-    } catch (error) {
+    } catch {
       return NextResponse.json(
         { error: 'Invalid coordinate format' },
         { status: 400 }
@@ -135,7 +144,7 @@ export async function POST(request: NextRequest) {
 
       pendingShopRequest = pendingShopResult.data;
 
-    } catch (dbError) {
+    } catch {
       // Use generic error message to avoid information disclosure
       return NextResponse.json(
         { error: 'Failed to validate request' },

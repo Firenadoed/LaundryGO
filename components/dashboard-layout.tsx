@@ -1,4 +1,5 @@
 "use client"
+/* eslint-disable @next/next/no-img-element -- dynamic user-uploaded/data-URL images only */
 
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
@@ -17,11 +18,9 @@ import {
   Settings,
   QrCode,
   AlertTriangle,
-  Flag,
-  Bell
+  Flag
 } from "lucide-react"
 import { useEffect, useState } from "react"
-import { useUser } from "@supabase/auth-helpers-react"
 import { Toaster, toast } from "sonner"
 import { BranchContext, type Branch } from "@/lib/branchcontext"
 
@@ -120,7 +119,6 @@ function LogoutConfirmationModal({
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
-  const user = useUser()
 
   const [shop, setShop] = useState<Shop | null>(null)
   const [branches, setBranches] = useState<Branch[]>([])
@@ -135,27 +133,26 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [showLogoutModal, setShowLogoutModal] = useState(false)
   const [pendingReportsCount, setPendingReportsCount] = useState(0)
 
-  // Fetch pending reports count
-  const fetchPendingReportsCount = async () => {
-    if (!shop) return;
-    
-    try {
-      const response = await fetch(`/api/owner/reports/count?shop_id=${shop.id}`)
-      const data = await response.json()
-      if (response.ok) {
-        setPendingReportsCount(data.count || 0)
-      }
-    } catch (error) {
-      console.error("Error fetching reports count:", error)
-    }
-  }
-
   // Fetch reports count every 30 seconds
   useEffect(() => {
-    if (isAuthorized && shop) {
-      fetchPendingReportsCount()
-      const interval = setInterval(fetchPendingReportsCount, 30000)
-      return () => clearInterval(interval)
+    if (!isAuthorized || !shop) return
+    let cancelled = false
+    const loadReportsCount = async () => {
+      try {
+        const response = await fetch(`/api/owner/reports/count?shop_id=${shop.id}`)
+        const data = await response.json()
+        if (!cancelled && response.ok) {
+          setPendingReportsCount(data.count || 0)
+        }
+      } catch (error) {
+        console.error("Error fetching reports count:", error)
+      }
+    }
+    loadReportsCount()
+    const interval = setInterval(loadReportsCount, 30000)
+    return () => {
+      cancelled = true
+      clearInterval(interval)
     }
   }, [isAuthorized, shop])
 
@@ -186,12 +183,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   useEffect(() => {
     const checkAuth = async () => {
       try {
-        console.log("🔄 Checking owner authentication...")
+        
         
         const response = await fetch('/api/owner/check-auth')
-        const { authorized, error, user } = await response.json()
+        const { authorized, error} = await response.json()
         
-        console.log('Owner auth check result:', { authorized, error, user })
+        
         
         if (!response.ok || !authorized) {
           toast.error(error || "Owner access required")
@@ -199,7 +196,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           return
         }
 
-        console.log("✅ Owner authenticated, fetching shop data...")
+        
         setIsAuthorized(true)
         
       } catch (error) {
@@ -221,7 +218,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const fetchShopData = async () => {
       try {
         setLoading(true)
-        console.log("📡 Fetching shop data via API...")
+        
 
         const response = await fetch('/api/owner/shop-data')
         const { shop, branches, operatingHours, error } = await response.json()
@@ -233,7 +230,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         }
 
         if (shop) {
-          console.log(`🏪 Shop found: ${shop.name}`)
+          
           setShop(shop)
           setBranches(branches || [])
           setOperatingHours(operatingHours || [])
@@ -266,7 +263,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     setBranchesDropdownOpen(false)
     setBranchChangeTrigger(prev => prev + 1)
     setIsOpenNow(checkIfOpen(branch.id, operatingHours))
-    console.log(`📍 Branch switched to: ${branch.name}`)
+    
   }
 
   // ==============================
@@ -382,8 +379,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       } else {
         throw new Error('Logout failed')
       }
-    } catch (error: any) {
-      toast.error("Logout failed: " + error.message)
+    } catch (error) {
+      toast.error("Logout failed: " + (error instanceof Error ? error.message : 'Unknown error'))
     }
   }
 

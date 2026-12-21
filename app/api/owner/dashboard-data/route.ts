@@ -9,17 +9,17 @@ export async function GET(request: Request) {
     const branchId = searchParams.get('branch_id');
     const period = searchParams.get('period') || 'weekly';
     
-    console.log("🎯 Dashboard request:", { branchId, period });
+    
 
     // Check session first
     const supabaseAuth = await supabaseServer()
-    const { data: { session } } = await supabaseAuth.auth.getSession()
+    const { data: { user } } = await supabaseAuth.auth.getUser()
 
-    if (!session) {
+    if (!user) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
     }
 
-    console.log("📊 Fetching dashboard data for owner:", session.user.id)
+    
 
     // Verify owner role
     const { data: roleData } = await supabaseAdmin
@@ -28,9 +28,9 @@ export async function GET(request: Request) {
         user_id,
         roles (name)
       `)
-      .eq("user_id", session.user.id)
+      .eq("user_id", user.id)
 
-    const hasOwnerRole = roleData?.some((role: any) => role.roles?.name === 'owner')
+    const hasOwnerRole = roleData?.some((role) => { const r = role.roles as unknown as { name: string } | { name: string }[] | null; return (Array.isArray(r) ? r[0]?.name : r?.name) === 'owner'; })
     if (!hasOwnerRole) {
       return NextResponse.json({ error: "Owner access required" }, { status: 403 })
     }
@@ -39,11 +39,11 @@ export async function GET(request: Request) {
     const { data: shop, error: shopError } = await supabaseAdmin
       .from('shops')
       .select('id, name, description')
-      .eq('owner_id', session.user.id)
+      .eq('owner_id', user.id)
       .single()
 
     if (shopError || !shop) {
-      console.log("No shop found for owner:", session.user.id)
+      
       return NextResponse.json({ 
         shop: null, 
         orders: [], 
@@ -51,7 +51,7 @@ export async function GET(request: Request) {
       })
     }
 
-    console.log("🏪 Found shop:", shop.name)
+    
 
     // ==============================
     // 🎯 BRANCH FILTERING
@@ -130,7 +130,7 @@ export async function GET(request: Request) {
     };
 
     const { startDate, endDate } = getDateRange(period);
-    console.log(`📅 Date range for ${period}:`, { startDate, endDate });
+    
 
     // ==============================
     // 📊 GET ORDERS FROM ALL SOURCES
@@ -194,20 +194,20 @@ export async function GET(request: Request) {
     // ==============================
 
     // Transform current orders
-    const transformedCurrentOrders = (currentOrders || []).map((order: any) => {
+    const transformedCurrentOrders = (currentOrders || []).map((order) => {
       const mainItem = order.order_items?.[0];
-      const totalAmount = order.order_items?.reduce((sum: number, item: any) => 
+      const totalAmount = order.order_items?.reduce((sum: number, item) => 
         sum + (item.subtotal || 0), 0) || 0;
       
       return {
         id: order.id,
         customer_name: order.customer_name || 'Walk-in Customer',
-        method: order.shop_methods?.label || 'Unknown',
+        method: (((Array.isArray(order.shop_methods) ? order.shop_methods[0] : order.shop_methods) as unknown as { label: string } | undefined)?.label) || 'Unknown',
         amount: totalAmount,
         created_at: order.created_at,
         status: mainItem?.status || 'pending',
         branch_id: order.branch_id,
-        items: order.order_items?.map((item: any) => ({
+        items: order.order_items?.map((item) => ({
           service: item.shop_services?.[0]?.name || 'Unknown Service',
           quantity: item.quantity || 0,
           price: item.price_per_unit || 0,
@@ -217,7 +217,7 @@ export async function GET(request: Request) {
     });
 
     // Transform completed orders
-    const transformedCompletedOrders = (completedOrders || []).map((order: any) => ({
+    const transformedCompletedOrders = (completedOrders || []).map((order) => ({
       id: order.id,
       customer_name: order.customer_name || 'Walk-in Customer',
       method: order.method_label || 'Unknown',
@@ -236,13 +236,14 @@ export async function GET(request: Request) {
     // Combine all orders (current + completed)
     const allOrders = [...transformedCurrentOrders, ...transformedCompletedOrders];
     
-    console.log(`📦 Found ${allOrders.length} total orders (${transformedCurrentOrders.length} current + ${transformedCompletedOrders.length} completed) for period: ${period}`);
+    
 
     // ==============================
     // 📈 DYNAMIC CHART DATA GENERATION
     // ==============================
     
-    const generateChartData = (period: string, orders: any[]) => {
+    type ChartOrder = { created_at: string; amount: number; customer_name?: string | null; method?: string };
+    const generateChartData = (period: string, orders: ChartOrder[]) => {
       switch (period) {
         case 'daily':
           return generateHourlyData(orders);
@@ -257,7 +258,7 @@ export async function GET(request: Request) {
       }
     };
 
-    const generateHourlyData = (orders: any[]) => {
+    const generateHourlyData = (orders: ChartOrder[]) => {
       const hours = Array.from({ length: 24 }, (_, i) => {
         const hour = i.toString().padStart(2, '0');
         return {
@@ -281,7 +282,7 @@ export async function GET(request: Request) {
       });
     };
 
-    const generateWeeklyData = (orders: any[]) => {
+    const generateWeeklyData = (orders: ChartOrder[]) => {
       const weekDays = Array.from({ length: 7 }, (_, i) => {
         const d = new Date();
         d.setDate(d.getDate() - 6 + i); // Last 7 days including today
@@ -299,7 +300,7 @@ export async function GET(request: Request) {
       }));
     };
 
-    const generateMonthlyData = (orders: any[]) => {
+    const generateMonthlyData = (orders: ChartOrder[]) => {
       const weeks = Array.from({ length: 4 }, (_, i) => {
         const start = new Date();
         start.setDate(start.getDate() - (3 - i) * 7);
@@ -323,7 +324,7 @@ export async function GET(request: Request) {
       }));
     };
 
-    const generateYearlyData = (orders: any[]) => {
+    const generateYearlyData = (orders: ChartOrder[]) => {
       const months = Array.from({ length: 12 }, (_, i) => {
         const d = new Date();
         d.setMonth(d.getMonth() - (11 - i));
@@ -344,7 +345,7 @@ export async function GET(request: Request) {
     // Generate customer growth data
     // Replace the generateCustomerGrowthData function with this corrected version:
 
-const generateCustomerGrowthData = (period: string, orders: any[]) => {
+const generateCustomerGrowthData = (period: string, orders: ChartOrder[]) => {
   const chartData = generateChartData(period, orders);
   
   const earliestByCustomer = new Map<string, string>();
@@ -397,7 +398,7 @@ const generateCustomerGrowthData = (period: string, orders: any[]) => {
           }
           return false;
         })
-        .map(order => order.customer_name)
+        .map(order => order.customer_name?.trim() ?? '')
     );
     
     let newCount = 0;
@@ -446,7 +447,7 @@ const generateCustomerGrowthData = (period: string, orders: any[]) => {
   });
 };
     // Generate method distribution data
-    const generateMethodDistribution = (orders: any[]) => {
+    const generateMethodDistribution = (orders: ChartOrder[]) => {
       const counts = { DropOff: 0, PickUp: 0, Delivery: 0 };
       for (const order of orders) {
         const method = (order.method || "").toLowerCase();
@@ -467,9 +468,9 @@ const generateCustomerGrowthData = (period: string, orders: any[]) => {
     const methodDistribution = generateMethodDistribution(allOrders);
 
     // Calculate summary metrics for the selected period
-    const totalSales = allOrders.reduce((sum: number, order: any) => sum + order.amount, 0);
+    const totalSales = allOrders.reduce((sum: number, order) => sum + order.amount, 0);
     const totalOrders = allOrders.length;
-    const uniqueCustomers = new Set(allOrders.map((order: any) => order.customer_name)).size;
+    const uniqueCustomers = new Set(allOrders.map((order) => order.customer_name)).size;
 
     return NextResponse.json({
       shop,
@@ -500,8 +501,8 @@ const generateCustomerGrowthData = (period: string, orders: any[]) => {
       error: null
     })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("Owner dashboard data error:", error)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }

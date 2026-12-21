@@ -5,8 +5,7 @@ import { supabaseServer } from '@/lib/supabaseServer'
 
 export async function GET(request: NextRequest) {
   try {
-    console.log('🔄 [SHOP DATA] Starting shop data API');
-    
+
     const supabaseAuth = await supabaseServer()
     const { data: { user }, error: userError } = await supabaseAuth.auth.getUser()
     
@@ -16,8 +15,6 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const branchId = searchParams.get('branch_id');
-
-    console.log('🏪 Branch ID from request:', branchId);
 
     if (!branchId) {
       return NextResponse.json({ error: 'Branch ID required' }, { status: 400 });
@@ -38,8 +35,6 @@ export async function GET(request: NextRequest) {
         error: 'Not assigned to this branch'
       }, { status: 403 });
     }
-
-    console.log('✅ Employee assignment verified for shop data');
 
     // Fetch all required data in parallel
     const [
@@ -133,8 +128,8 @@ export async function GET(request: NextRequest) {
     const services = servicesResponse.data || [];
     
     // Fix for detergents - properly access nested properties
-    const detergents = (detergentsResponse.data || []).map((item: any) => {
-      const detergentData = item.detergent;
+    const detergents = (detergentsResponse.data || []).map((item) => {
+      const detergentData = (Array.isArray(item.detergent) ? item.detergent[0] : item.detergent) as unknown as { id?: string; name?: string; base_price?: number; description?: string } | undefined;
       return {
         id: detergentData?.id,
         name: detergentData?.name,
@@ -144,11 +139,11 @@ export async function GET(request: NextRequest) {
         is_available: item.is_available,
         description: detergentData?.description
       };
-    }).filter((d: any) => d.id); // Filter out any null entries
+    }).filter((d) => d.id); // Filter out any null entries
 
     // Fix for softeners - properly access nested properties
-    const softeners = (softenersResponse.data || []).map((item: any) => {
-      const softenerData = item.softener;
+    const softeners = (softenersResponse.data || []).map((item) => {
+      const softenerData = (Array.isArray(item.softener) ? item.softener[0] : item.softener) as unknown as { id?: string; name?: string; base_price?: number; description?: string } | undefined;
       return {
         id: softenerData?.id,
         name: softenerData?.name,
@@ -158,24 +153,17 @@ export async function GET(request: NextRequest) {
         is_available: item.is_available,
         description: softenerData?.description
       };
-    }).filter((s: any) => s.id); // Filter out any null entries
+    }).filter((s) => s.id); // Filter out any null entries
 
     // Fix for methods - properly access nested properties and EXCLUDE PICKUP
-    const methods = (methodsResponse.data || []).map((item: any) => {
-      const methodData = item.method;
+    const methods = (methodsResponse.data || []).map((item) => {
+      const methodData = (Array.isArray(item.method) ? item.method[0] : item.method) as unknown as { code?: string; label?: string } | undefined;
       return {
         code: methodData?.code,
         label: methodData?.label,
         enabled: item.is_enabled
       };
-    }).filter((m: any) => m.code && m.code !== 'pickup'); // Filter out pickup and null entries
-
-    console.log('📊 Shop data results:', {
-      services: services.length,
-      detergents: detergents.length,
-      softeners: softeners.length,
-      methods: methods.length
-    });
+    }).filter((m) => m.code && m.code !== 'pickup'); // Filter out pickup and null entries
 
     return NextResponse.json({
       services,
@@ -184,10 +172,10 @@ export async function GET(request: NextRequest) {
       methods
     });
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('💥 Shop data API error:', error);
     return NextResponse.json(
-      { error: 'Failed to fetch shop data: ' + error.message },
+      { error: 'Failed to fetch shop data: ' + (error instanceof Error ? error.message : 'Unknown error') },
       { status: 500 }
     );
   }

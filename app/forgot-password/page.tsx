@@ -30,7 +30,7 @@ export default function ForgotPasswordPage() {
 
       setEmailSent(true);
       
-    } catch (err: any) {
+    } catch (err) {
       console.error('Forgot password error:', err);
       setEmailSent(true); // Always show success for security
     } finally {
@@ -63,7 +63,7 @@ export default function ForgotPasswordPage() {
             <h1 className="text-2xl font-bold text-gray-800 mb-4">Check Your Email</h1>
             
             <p className="text-gray-600 mb-6">
-              If an account with <strong>{email}</strong> exists, we've sent a password reset link. 
+              If an account with <strong>{email}</strong> exists, we&apos;ve sent a password reset link. 
               Please check your inbox and follow the instructions provided.
             </p>
 
@@ -106,7 +106,7 @@ export default function ForgotPasswordPage() {
         <div className="text-center mb-6">
           <h1 className="text-2xl font-bold text-gray-800 mb-2">Reset Your Password</h1>
           <p className="text-gray-600">
-            Enter your email address and we'll send you a link to reset your password.
+            Enter your email address and we&apos;ll send you a link to reset your password.
           </p>
         </div>
 

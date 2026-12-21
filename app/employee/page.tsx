@@ -92,7 +92,7 @@ function LogoutConfirmationModal({
               <Clock className="h-4 w-4 text-blue-600 mt-0.5 flex-shrink-0" />
               <div>
                 <p className="text-sm font-medium text-blue-800">Active orders will continue processing</p>
-                <p className="text-xs text-blue-600 mt-1">Logging out won't affect ongoing laundry operations</p>
+                <p className="text-xs text-blue-600 mt-1">Logging out won&apos;t affect ongoing laundry operations</p>
               </div>
             </div>
           </div>
@@ -209,7 +209,6 @@ function ManualOrderCreation({
   const [selectedSoftener, setSelectedSoftener] = useState<string>("");
 
   const availableMethods = methods.filter(m => m.enabled);
-  const selectedServiceObj = services.find(s => s.id === selectedService);
 
   // Handle map location selection
   const handleLocationSelect = (lat: number, lng: number, address: string) => {
@@ -312,9 +311,9 @@ function ManualOrderCreation({
       // Refresh to get the real order data
       onOrderCreated();
       
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error creating manual order:", error);
-      toast.error("Failed to create order: " + error.message);
+      toast.error("Failed to create order: " + (error instanceof Error ? error.message : 'Unknown error'));
     } finally {
       setCreating(false);
     }
@@ -1075,8 +1074,7 @@ function EmployeeContent() {
 
     const checkAuth = async () => {
       try {
-        console.log("🔄 Checking employee authentication...")
-        
+
         const response = await fetch('/api/employee/check-auth');
         const { authorized, error, assignments } = await response.json();
         
@@ -1280,9 +1278,9 @@ function EmployeeContent() {
       } else {
         throw new Error('Logout failed');
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error("Logout error:", error);
-      toast.error("Logout failed: " + error.message);
+      toast.error("Logout failed: " + (error instanceof Error ? error.message : 'Unknown error'));
     }
   };
 
@@ -1316,13 +1314,6 @@ function EmployeeContent() {
     if (isProcessing(order.id)) {
       return;
     }
-
-    console.log('🔍 Handling confirm for order:', {
-      id: order.id,
-      method: order.method,
-      db_status: order.db_status,
-      status: order.status
-    });
 
     // For PICK UP orders, check if they need driver collection
     if (order.method === 'pickup') {

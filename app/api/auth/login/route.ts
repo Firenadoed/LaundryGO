@@ -3,6 +3,7 @@ import { supabaseServer } from '@/lib/supabaseServer'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { NextResponse } from 'next/server'
 import { logActivity } from '@/lib/activity-logger'
+import { rateLimit } from '@/lib/rate-limit'
 
 // CORRECTED TypeScript interfaces
 interface Role {
@@ -16,10 +17,18 @@ interface UserRole {
 }
 
 export async function POST(request: Request) {
-  const { email, password } = await request.json()
-  
+  let email = ''
+  let password = ''
   try {
-    console.log("🔐 STEP 1: Login attempt for:", email)
+    const { success } = await rateLimit(request, { limit: 10, windowMs: 60 * 1000 })
+    if (!success) {
+      return NextResponse.json(
+        { error: 'Too many login attempts. Please try again later.' },
+        { status: 429 }
+      )
+    }
+
+    ;({ email, password } = await request.json())
 
     // Use the proper async server client for authentication
     const supabaseAuth = await supabaseServer()
@@ -49,12 +58,6 @@ export async function POST(request: Request) {
     
     if (!authData.user) throw new Error("No user found")
 
-    console.log("✅ STEP 2: User authenticated - ID:", authData.user.id)
-
-    // 2. Get the session to ensure cookies are properly set
-    const { data: { session } } = await supabaseAuth.auth.getSession()
-    console.log("🔐 Session established:", !!session)
-
     // 3. Query roles using ADMIN client (bypasses RLS) with CORRECT typing
     const { data: roleData, error: roleError } = await supabaseAdmin
       .from("user_roles")
@@ -65,16 +68,10 @@ export async function POST(request: Request) {
           name
         )
       `)
-      .eq("user_id", authData.user.id) as { data: UserRole[] | null, error: any }
-
-    console.log("📊 ROLE QUERY RESULT:", {
-      data: roleData,
-      error: roleError?.message,
-      count: roleData?.length
-    })
+      .eq("user_id", authData.user.id) as { data: UserRole[] | null, error: { message: string } | null }
 
     if (roleError) {
-      throw new Error("Failed to fetch user role: " + roleError.message)
+      throw new Error("Failed to fetch user role")
     }
 
     if (!roleData || roleData.length === 0) {
@@ -95,11 +92,9 @@ export async function POST(request: Request) {
     }
 
     // DEBUG: Check the actual structure
-    console.log("🔍 Full roleData[0]:", JSON.stringify(roleData[0], null, 2))
 
     // CORRECTED data access - roles is an object, not array!
     const userRole = roleData[0].roles?.name  // ← REMOVED [0]
-    console.log("🎭 Extracted role:", userRole)
 
     if (!userRole) {
       throw new Error("Role name not found.")
@@ -180,7 +175,7 @@ export async function POST(request: Request) {
       }
     })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("💥 Login error:", error);
     
     // ✅ LOG GENERIC LOGIN ERROR
@@ -192,7 +187,7 @@ export async function POST(request: Request) {
         entityType: 'user',
         entityId: email || 'unknown',
         entityName: email || 'Unknown User',
-        description: `Login error for ${email || 'unknown user'}: ${error.message}`,
+        description: `Login error for ${email || 'unknown user'}: ${error instanceof Error ? error.message : 'Unknown error'}`,
         severity: 'error',
         shopId: 'system'
       });
@@ -200,9 +195,11 @@ export async function POST(request: Request) {
       console.error("Failed to log login error:", logError);
     }
     
+    const isCredentialError =
+      error instanceof Error && /invalid login credentials/i.test(error.message)
     return NextResponse.json(
-      { error: error.message },
-      { status: 400 }
+      { error: isCredentialError ? 'Invalid email or password' : 'Login failed. Please try again.' },
+      { status: isCredentialError ? 401 : 400 }
     )
   }
 }

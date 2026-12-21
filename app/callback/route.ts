@@ -33,7 +33,6 @@ export async function GET(request: Request) {
         }
       )
 
-      console.log('🔐 Exchanging code for session...')
       const { error } = await supabase.auth.exchangeCodeForSession(code)
 
       if (error) {
@@ -41,7 +40,6 @@ export async function GET(request: Request) {
         return NextResponse.redirect(`${requestUrl.origin}/forgot-password?error=invalid_link`)
       }
 
-      console.log('✅ Session created, redirecting to reset password')
       return NextResponse.redirect(`${requestUrl.origin}/reset-password`)
     }
 

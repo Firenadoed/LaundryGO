@@ -9,18 +9,18 @@ async function createOrderNotification(notificationData: {
   userId: string | null;
   title: string;
   body: string;
-  payload: any;
+  payload: unknown;
 }) {
   try { 
     if (!notificationData.userId) {
-      console.log('👤 Guest order - skipping notification');
+      
       return;
     }
 
-    console.log('📢 Creating notification for user:', notificationData.userId);
+    
 
     // 1. Save to database
-    const { data: notification, error } = await supabaseAdmin
+    const { error } = await supabaseAdmin
       .from('notifications')
       .insert({
         user_id: notificationData.userId,
@@ -37,7 +37,7 @@ async function createOrderNotification(notificationData: {
       return;
     }
 
-    console.log('✅ Notification created in database:', notification.id);
+    
 
     // 2. Send push notification to user's devices
     await sendPushNotificationToUser(notificationData.userId, {
@@ -55,10 +55,10 @@ async function createOrderNotification(notificationData: {
 async function sendPushNotificationToUser(userId: string, notification: {
   title: string;
   body: string;
-  data: any;
+  data: unknown;
 }) {
   try {
-    console.log('📱 Getting push tokens for user:', userId);
+    
     
     // 1. Get user's push tokens from database
     const { data: pushTokens, error } = await supabaseAdmin
@@ -73,11 +73,11 @@ async function sendPushNotificationToUser(userId: string, notification: {
     }
 
     if (!pushTokens || pushTokens.length === 0) {
-      console.log('📭 No push tokens found for user:', userId);
+      
       return;
     }
 
-    console.log(`📲 Sending push to ${pushTokens.length} device(s) for user:`, userId);
+    
 
     // 2. Send to each device
     const sendPromises = pushTokens.map(async (tokenData) => {
@@ -89,10 +89,7 @@ async function sendPushNotificationToUser(userId: string, notification: {
         data: notification.data
       };
 
-      console.log('📤 Sending push notification:', {
-        to: tokenData.expo_push_token?.substring(0, 20) + '...',
-        title: notification.title
-      });
+      
 
       try {
         const response = await fetch('https://exp.host/--/api/v2/push/send', {
@@ -108,7 +105,7 @@ async function sendPushNotificationToUser(userId: string, notification: {
         const result = await response.json();
         
         if (result.data?.status === 'ok') {
-          console.log('✅ Push notification sent successfully');
+          
           return { success: true, result };
         } else {
           console.error('❌ Push notification failed:', result);
@@ -120,10 +117,9 @@ async function sendPushNotificationToUser(userId: string, notification: {
       }
     });
 
-    const results = await Promise.all(sendPromises);
-    const successfulSends = results.filter(r => r.success).length;
+    await Promise.all(sendPromises);
     
-    console.log(`🎯 Push notification summary: ${successfulSends}/${results.length} successful`);
+    
 
   } catch (error) {
     console.error('💥 Error in sendPushNotificationToUser:', error);
@@ -132,29 +128,29 @@ async function sendPushNotificationToUser(userId: string, notification: {
 
 export async function GET(request: NextRequest) {
   try {
-    console.log('🔍 Starting employee orders API');
+    
     
     const supabaseAuth = await supabaseServer()
     const { data: { user }, error: userError } = await supabaseAuth.auth.getUser()
     
     if (userError || !user) {
-      console.log('❌ No user found in API route');
+      
       return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
     }
 
-    console.log('✅ User authenticated in API:', user.email);
+    
 
     const { searchParams } = new URL(request.url);
     const branchId = searchParams.get('branch_id');
 
-    console.log('🏪 Branch ID from request:', branchId);
+    
 
     if (!branchId) {
       return NextResponse.json({ error: 'Branch ID required' }, { status: 400 });
     }
 
     // Verify employee assignment
-    console.log('👨‍💼 Checking employee assignment for branch:', branchId);
+    
     const { data: assignment, error: assignmentError } = await supabaseAdmin
       .from('shop_user_assignments')
       .select('id, shop_id, user_id')
@@ -170,10 +166,10 @@ export async function GET(request: NextRequest) {
       }, { status: 403 });
     }
 
-    console.log('✅ Employee assignment verified');
+    
 
     // 🔄 UPDATED: Get ALL orders with their order_items for proper three-type handling
-    console.log('📥 Fetching orders for branch:', branchId);
+    
     const { data: allOrders, error: ordersError } = await supabaseAdmin
       .from('orders')
       .select(`
@@ -228,8 +224,8 @@ export async function GET(request: NextRequest) {
     }) || [];
 
     // 2. WORK QUEUE: Get active order_items with order data
-    console.log('🛒 Fetching all active order_items');
-    const { data: activeOrderItems, error: activeError } = await supabaseAdmin
+    
+    const { data: activeOrderItems} = await supabaseAdmin
       .from('order_items')
       .select(`
         *,
@@ -252,22 +248,18 @@ export async function GET(request: NextRequest) {
     ) || [];
 
     // 3. COMPLETED: Get from order_history table
-    console.log('✅ Fetching completed orders from order_history');
-    const { data: completedOrders, error: completedError } = await supabaseAdmin
+    
+    const { data: completedOrders} = await supabaseAdmin
       .from('order_history')
       .select('*')
       .eq('branch_id', branchId)
       .order('completed_at', { ascending: false })
       .limit(20);
 
-    console.log('📊 FINAL QUERY RESULTS:', {
-      pending: pendingOrders.length,
-      active: filteredActiveItems.length, 
-      completed: completedOrders?.length || 0
-    });
+    
 
     // 🔄 UPDATED: Transform data with THREE ORDER TYPE status mapping
-    const transformOrderItem = (orderItem: any) => {
+    const transformOrderItem = (orderItem: NonNullable<typeof activeOrderItems>[number]) => {
       const order = orderItem.order;
       const orderMethod = order.method?.code;
       
@@ -327,12 +319,12 @@ export async function GET(request: NextRequest) {
       };
     };
 
-    const transformPendingOrder = (order: any) => {
+    const transformPendingOrder = (order: NonNullable<typeof allOrders>[number]) => {
       const orderItem = order.order_items?.[0];
       const orderMethod = order.method?.code;
       
       let db_status = null;
-      let status: 'pending' = 'pending';
+      let status: string = 'pending';
       
       if (orderItem) {
         db_status = orderItem.status;
@@ -366,7 +358,7 @@ export async function GET(request: NextRequest) {
       };
     };
 
-    const transformHistoryOrder = (history: any) => ({
+    const transformHistoryOrder = (history: NonNullable<typeof completedOrders>[number]) => ({
       id: history.id,
       order_item_id: history.id,
       customer_name: history.customer_name,
@@ -399,10 +391,10 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(result);
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('💥 Employee orders API error:', error);
     return NextResponse.json(
-      { error: 'Failed to fetch orders: ' + error.message },
+      { error: 'Failed to fetch orders: ' + (error instanceof Error ? error.message : 'Unknown error') },
       { status: 500 }
     );
   }
@@ -410,7 +402,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    console.log('🔄 [POST] Starting order processing API');
+    
     
     const supabaseAuth = await supabaseServer()
     const { data: { user }, error: userError } = await supabaseAuth.auth.getUser()
@@ -421,7 +413,7 @@ export async function POST(request: NextRequest) {
 
     const { orderId, weight, serviceId, pricePerKg } = await request.json();
     
-    console.log('📦 [POST] Processing order:', { orderId, weight, serviceId, pricePerKg });
+    
 
     if (!orderId || !weight || !serviceId || !pricePerKg) {
       return NextResponse.json({ 
@@ -453,7 +445,7 @@ export async function POST(request: NextRequest) {
     if (orderError) {
       console.error('❌ [POST] Error fetching order:', orderError);
       return NextResponse.json({ 
-        error: 'Failed to fetch order details: ' + orderError.message 
+        error: 'Failed to fetch order details' 
       }, { status: 500 });
     }
 
@@ -466,11 +458,7 @@ export async function POST(request: NextRequest) {
     const kilo = parseFloat(weight);
     const subtotal = kilo * pricePerKg;
 
-    console.log('🎯 Order details:', { 
-      orderMethod, 
-      existingOrderItem: existingOrderItem?.status,
-      weight: kilo 
-    });
+    
 
     // 🔄 UPDATED: Handle THREE order types differently
     if (orderMethod === 'pickup') {
@@ -512,7 +500,7 @@ export async function POST(request: NextRequest) {
         }, { status: 500 });
       }
 
-      console.log('✅ [POST] Pickup order weighted and moved to work queue:', orderItem.id);
+      
 
       // ✅ LOG ACTIVITY: Employee weighed pickup order
       await logActivity({
@@ -584,7 +572,7 @@ export async function POST(request: NextRequest) {
         }, { status: 500 });
       }
 
-      console.log('✅ [POST] Order moved to work queue:', orderItem.id);
+      
 
       // ✅ LOG ACTIVITY: Employee processed order
       const methodLabel = orderMethod === 'delivery' ? 'delivery' : 'dropoff';
@@ -625,10 +613,10 @@ export async function POST(request: NextRequest) {
       });
     }
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('💥 [POST] Order processing error:', error);
     return NextResponse.json(
-      { error: 'Failed to process order: ' + error.message },
+      { error: 'Failed to process order: ' + (error instanceof Error ? error.message : 'Unknown error') },
       { status: 500 }
     );
   }
@@ -636,7 +624,7 @@ export async function POST(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
-    console.log('🔄 [PATCH] Starting order status update API');
+    
     
     const supabaseAuth = await supabaseServer()
     const { data: { user }, error: userError } = await supabaseAuth.auth.getUser()
@@ -647,7 +635,7 @@ export async function PATCH(request: NextRequest) {
 
     const { orderItemId } = await request.json();
     
-    console.log('📦 [PATCH] Updating order item status:', { orderItemId });
+    
 
     if (!orderItemId) {
       return NextResponse.json({ 
@@ -684,12 +672,12 @@ export async function PATCH(request: NextRequest) {
     if (fetchError) {
       console.error('❌ [PATCH] Error fetching order item:', fetchError);
       return NextResponse.json({ 
-        error: 'Failed to fetch order details: ' + fetchError.message 
+        error: 'Failed to fetch order details' 
       }, { status: 500 });
     }
 
     if (!orderItem) {
-      console.log('❌ [PATCH] Order item not found:', orderItemId);
+      
       return NextResponse.json({ 
         success: false,
         message: 'Order item not found',
@@ -701,12 +689,7 @@ export async function PATCH(request: NextRequest) {
     const currentStatus = orderItem.status;
     const orderId = orderItem.order.id;
     
-    console.log('🚚 Order details:', {
-      method: orderMethod,
-      currentStatus: currentStatus,
-      orderId: orderId,
-      customer_id: orderItem.order.customer_id
-    });
+    
 
     // 🔥 FIXED: COMPLETE THREE ORDER TYPE WORKFLOW WITH CORRECT STATUS PROGRESSION
     let nextStatus: string;
@@ -747,13 +730,9 @@ export async function PATCH(request: NextRequest) {
       nextStatus = currentStatus;
     }
 
-    console.log('🔄 Status transition:', {
-      method: orderMethod,
-      from: currentStatus,
-      to: nextStatus
-    });
+    
 
-    const updateData: any = {
+    const updateData: { status: string; completed_at?: string } = {
       status: nextStatus,
     };
 
@@ -777,7 +756,7 @@ export async function PATCH(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log('✅ [PATCH] Order status updated successfully:', updatedItem.id);
+    
 
     // ✅ LOG ACTIVITY: Employee updated order status
     await logActivity({
@@ -840,7 +819,7 @@ export async function PATCH(request: NextRequest) {
       });
     } 
     else if (nextStatus === 'completed') {
-      console.log('📚 Moving completed order to order_history');
+      
       
       const order = orderItem.order;
       
@@ -865,7 +844,7 @@ export async function PATCH(request: NextRequest) {
         customer_id: order.customer_id || null
       };
 
-      console.log('📝 Inserting into order_history');
+      
 
       const { error: historyError } = await supabaseAdmin
         .from('order_history')
@@ -877,7 +856,7 @@ export async function PATCH(request: NextRequest) {
           error: 'Failed to save order to history: ' + historyError.message 
         }, { status: 500 });
       } else {
-        console.log('✅ [PATCH] Order saved to order_history');
+        
         
         // ✅ LOG ACTIVITY: Order completed
         await logActivity({
@@ -929,7 +908,7 @@ export async function PATCH(request: NextRequest) {
       if (deleteError) {
         console.error('❌ [PATCH] Error deleting from order_items:', deleteError);
       } else {
-        console.log('✅ [PATCH] Order removed from order_items');
+        
       }
 
       // Delete from orders (inbox)
@@ -939,9 +918,9 @@ export async function PATCH(request: NextRequest) {
         .eq('id', order.id);
 
       if (deleteOrderError) {
-        console.log('ℹ️ Order already removed from orders table:', deleteOrderError.message);
+        
       } else {
-        console.log('✅ [PATCH] Order removed from orders');
+        
       }
     }
 
@@ -952,10 +931,10 @@ export async function PATCH(request: NextRequest) {
       nextStatus: nextStatus
     });
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('💥 [PATCH] Order status update error:', error);
     return NextResponse.json(
-      { error: 'Failed to update order status: ' + error.message },
+      { error: 'Failed to update order status: ' + (error instanceof Error ? error.message : 'Unknown error') },
       { status: 500 }
     );
   }
@@ -964,7 +943,7 @@ export async function PATCH(request: NextRequest) {
 // 🔥 FIXED: Manual Orders API Route - Handles all three order types
 export async function PUT(request: NextRequest) {
   try {
-    console.log('🔄 [MANUAL ORDER] Starting manual order creation API');
+    
     
     const supabaseAuth = await supabaseServer()
     const { data: { user }, error: userError } = await supabaseAuth.auth.getUser()
@@ -986,10 +965,7 @@ export async function PUT(request: NextRequest) {
       softenerId,
     } = await request.json();
     
-    console.log('📦 [MANUAL ORDER] Creating order with data:', { 
-      branchId, customerName, method, serviceId,
-      deliveryLat, deliveryLng
-    });
+    
 
     // Validate required fields
     if (!branchId || !customerName || !serviceId) {
@@ -1044,7 +1020,7 @@ export async function PUT(request: NextRequest) {
     
     if (method === 'pickup') {
       // For PICKUP orders, create order_item with 'waiting_for_pickup' status
-      console.log('🚚 [MANUAL ORDER] Creating pickup order with driver assignment needed');
+      
       
       // First create the order
       const { data: order, error: orderError } = await supabaseAdmin
@@ -1095,11 +1071,11 @@ export async function PUT(request: NextRequest) {
       }
 
       orderItemData = orderItem;
-      console.log('✅ [MANUAL ORDER] Pickup order created with driver assignment needed');
+      
 
     } else {
       // For DELIVERY and DROP OFF: create order only (no order_item until weighed)
-      console.log('💾 [MANUAL ORDER] Creating order record...');
+      
       
       const { data: order, error: orderError } = await supabaseAdmin
         .from('orders')
@@ -1128,7 +1104,7 @@ export async function PUT(request: NextRequest) {
       }
 
       createdOrder = order; // ✅ Store the order for later use
-      console.log('✅ [MANUAL ORDER] Order created:', order.id);
+      
     }
 
     // ✅ LOG ACTIVITY: Employee created manual order
@@ -1166,7 +1142,7 @@ export async function PUT(request: NextRequest) {
           created_at: new Date().toISOString()
         });
 
-      console.log('🎉 [MANUAL ORDER] Manual order creation completed successfully');
+      
 
       return NextResponse.json({ 
         success: true,
@@ -1185,10 +1161,10 @@ export async function PUT(request: NextRequest) {
       throw new Error('Failed to create order - no order was created');
     }
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('💥 [MANUAL ORDER] Manual order creation error:', error);
     return NextResponse.json(
-      { error: 'Failed to create manual order: ' + error.message },
+      { error: 'Failed to create manual order: ' + (error instanceof Error ? error.message : 'Unknown error') },
       { status: 500 }
     );
   }

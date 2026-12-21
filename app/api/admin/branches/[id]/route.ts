@@ -119,9 +119,6 @@ export async function PUT(
     // 🔒 Audit log the update
     try {
       // Handle both array and object formats for shops
-      const currentShopName = Array.isArray(currentBranch.shops) 
-        ? currentBranch.shops[0]?.name 
-        : (currentBranch as any).shops?.name;
 
       await supabaseAdmin
         .from('admin_audit_logs')
@@ -153,7 +150,7 @@ export async function PUT(
     }
 
     return NextResponse.json({ branch })
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error in branch update:', error)
     return NextResponse.json({ error: "Failed to update branch" }, { status: 500 })
   }
@@ -197,7 +194,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Branch not found" }, { status: 404 })
     }
 
-    let deletionErrors: string[] = []
+    const deletionErrors: string[] = []
 
     // Delete related records with error handling
     const deletionOperations = [
@@ -216,9 +213,9 @@ export async function DELETE(
     for (const operation of deletionOperations) {
       try {
         const { error } = await operation()
-        if (error) deletionErrors.push(error.message)
-      } catch (error: any) {
-        deletionErrors.push(error.message)
+        if (error) deletionErrors.push((error instanceof Error ? error.message : 'Unknown error'))
+      } catch (error) {
+        deletionErrors.push((error instanceof Error ? error.message : 'Unknown error'))
       }
     }
 
@@ -241,11 +238,11 @@ export async function DELETE(
 
         for (const operation of orderDeletionOperations) {
           const { error } = await operation()
-          if (error) deletionErrors.push(error.message)
+          if (error) deletionErrors.push((error instanceof Error ? error.message : 'Unknown error'))
         }
       }
-    } catch (error: any) {
-      deletionErrors.push(`Order cleanup: ${error.message}`)
+    } catch (error) {
+      deletionErrors.push(`Order cleanup: ${(error instanceof Error ? error.message : 'Unknown error')}`)
     }
 
     // Final branch deletion
@@ -259,7 +256,7 @@ export async function DELETE(
         console.error('Final delete error:', finalDeleteError)
         return NextResponse.json({ error: "Failed to delete branch" }, { status: 500 })
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error in final branch deletion:', error)
       return NextResponse.json({ error: "Failed to delete branch" }, { status: 500 })
     }
@@ -267,9 +264,8 @@ export async function DELETE(
     // 🔒 Audit log the deletion
     try {
       // Handle both array and object formats for shops
-      const shopName = Array.isArray(branch.shops) 
-        ? branch.shops[0]?.name 
-        : (branch as any).shops?.name;
+      const shopsRaw = branch.shops as unknown as { name: string } | { name: string }[] | null;
+      const shopName = Array.isArray(shopsRaw) ? shopsRaw[0]?.name : shopsRaw?.name;
 
       await supabaseAdmin
         .from('admin_audit_logs')
@@ -296,7 +292,7 @@ export async function DELETE(
       message: "Branch successfully deleted",
       partialErrors: deletionErrors.length > 0 ? deletionErrors : undefined
     })
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error in branch deletion:', error)
     return NextResponse.json({ error: "Failed to delete branch" }, { status: 500 })
   }
@@ -353,7 +349,7 @@ export async function GET(
     }
 
     return NextResponse.json({ branch })
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error fetching branch:', error)
     return NextResponse.json({ error: "Failed to fetch branch" }, { status: 500 })
   }

@@ -93,9 +93,9 @@ export async function GET(request: Request) {
       error: null
     })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("Detergents GET error:", error)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
 
@@ -176,9 +176,9 @@ export async function PATCH(request: Request) {
 
     return NextResponse.json({ error: null })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("Detergents PATCH error:", error)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
 
@@ -268,8 +268,8 @@ export async function POST(request: Request) {
       error: null 
     })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("Detergents POST error:", error)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }

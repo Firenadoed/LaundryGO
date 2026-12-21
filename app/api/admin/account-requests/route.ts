@@ -68,7 +68,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ requests: requests || [] })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error in account requests GET:', error)
     return NextResponse.json({ error: "Failed to fetch account requests" }, { status: 500 })
   }
@@ -174,7 +174,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ accountRequest }, { status: 201 })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('Unexpected error in account request creation:', error)
     return NextResponse.json({ error: "Failed to create account request" }, { status: 500 })
   }

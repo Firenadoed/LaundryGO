@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
           user_agent: request.headers.get('user-agent') || 'unknown',
           created_at: new Date().toISOString()
         });
-    } catch (auditError) {
+    } catch {
       // Don't fail the request if audit logging fails
     }
 
@@ -119,7 +119,7 @@ export async function PUT(request: NextRequest) {
           user_agent: request.headers.get('user-agent') || 'unknown',
           created_at: new Date().toISOString()
         });
-    } catch (auditError) {
+    } catch {
       // Don't fail the request
     }
 

@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
-const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? 'https://placeholder.supabase.co'
+const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? 'placeholder-anon-key'
 const supabase = createClient(supabaseUrl, supabaseKey)
 
 /**
@@ -21,8 +21,7 @@ export async function logActivity(params: {
   shopId: string  // REQUIRED - links to shop
 }) {
   try {
-    console.log('📝 Logging activity:', params.action, params.description)
-    
+
     const { data, error } = await supabase
       .from('activity_logs')
       .insert({
@@ -44,8 +43,7 @@ export async function logActivity(params: {
       console.error('❌ Failed to log activity:', error.message)
       return null
     }
-    
-    console.log('✅ Activity logged:', data.id)
+
     return data
   } catch (error) {
     console.error('🔥 Activity logging error:', error)
@@ -77,7 +75,7 @@ export async function getShopIdFromBranch(branchId: string): Promise<string | nu
  */
 export const ActivityTypes = {
   // Order activities
-  orderCreated: (order: any, branchId: string, shopId: string) => ({
+  orderCreated: (order: { customer_name?: string; id: string; service_type?: string; amount?: number }, branchId: string, shopId: string) => ({
     actorName: order.customer_name || 'Customer',
     actorType: 'customer' as const,
     action: 'order_created',
@@ -90,7 +88,7 @@ export const ActivityTypes = {
   }),
   
   // Payment activities
-  paymentReceived: (payment: any, order: any, shopId: string) => ({
+  paymentReceived: (payment: { id: string; amount: number }, order: { id: string }, shopId: string) => ({
     actorName: 'System',
     actorType: 'system' as const,
     action: 'payment_received',

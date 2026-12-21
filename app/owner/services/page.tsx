@@ -1,4 +1,5 @@
 "use client"
+/* eslint-disable @next/next/no-img-element -- dynamic user-uploaded/data-URL images only */
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -55,7 +56,7 @@ type LaundryMethods = {
 // Create a separate component that uses the hook
 function ServicesContent() {
   const { selectedBranch, branchChangeTrigger } = useBranch()
-  const [shopId, setShopId] = useState<string | null>(null)
+  const [, setShopId] = useState<string | null>(null)
   const [methods, setMethods] = useState<LaundryMethods>({
     dropoff_enabled: false,
     delivery_enabled: false,
@@ -97,8 +98,7 @@ function ServicesContent() {
     const fetchData = async () => {
       try {
         setLoading(true)
-        console.log("📡 Fetching data for branch:", selectedBranch.id)
-        
+
         // Fetch services and products (detergents + softeners) in parallel
         const [servicesRes, productsRes] = await Promise.all([
           fetch(`/api/owner/services?branch_id=${selectedBranch.id}`),
@@ -127,14 +127,9 @@ function ServicesContent() {
         setSofteners(productsData.softeners || [])
         
         setCurrentBranchName(servicesData.branchName || selectedBranch.name)
+
         
-        console.log("✅ Data loaded:", {
-          services: servicesData.services?.length || 0,
-          detergents: productsData.detergents?.length || 0,
-          softeners: productsData.softeners?.length || 0
-        })
-        
-      } catch (error: any) {
+      } catch (error) {
         console.error("Error fetching data:", error)
         toast.error("Failed to load data")
       } finally {
@@ -223,7 +218,7 @@ function ServicesContent() {
 
       toast.success("Method updated successfully")
       
-    } catch (error: any) {
+    } catch {
       toast.error("Failed to update method")
       // Revert on error
       setMethods(prev => ({ ...prev, [field]: !value }))
@@ -277,7 +272,7 @@ function ServicesContent() {
       })
       toast.success("Service added successfully")
       
-    } catch (error: any) {
+    } catch {
       toast.error("Failed to add service")
     }
   }
@@ -331,7 +326,7 @@ function ServicesContent() {
       setEditingServiceImage({ file: null, preview: '', removeCurrent: false })
       toast.success("Service updated successfully")
       
-    } catch (error: any) {
+    } catch {
       toast.error("Failed to update service")
     }
   }
@@ -357,7 +352,7 @@ function ServicesContent() {
       setServiceToDelete(null)
       toast.success("Service deleted successfully")
       
-    } catch (error: any) {
+    } catch {
       toast.error("Failed to delete service")
     }
   }
@@ -430,7 +425,7 @@ function ServicesContent() {
 
       toast.success(`${type.charAt(0).toUpperCase() + type.slice(1)} updated successfully`)
       
-    } catch (error: any) {
+    } catch {
       toast.error(`Failed to update ${type}`)
       // Revert on error
       if (type === 'detergent') {
@@ -495,7 +490,7 @@ function ServicesContent() {
 
       toast.success(`${type.charAt(0).toUpperCase() + type.slice(1)} added successfully`)
       
-    } catch (error: any) {
+    } catch {
       toast.error(`Failed to add ${type}`)
     }
   }
@@ -915,7 +910,8 @@ function ServicesContent() {
                         />
                       ) : (
                         <div className="w-12 h-12 bg-gray-100 rounded-lg flex items-center justify-center">
-                          <Image className="h-6 w-6 text-gray-400" />
+                          {/* eslint-disable-next-line jsx-a11y/alt-text -- lucide decorative icon, not an <img> */}
+                          <Image className="h-6 w-6 text-gray-400" aria-hidden="true" />
                         </div>
                       )}
                       <CardTitle className="text-lg font-semibold text-gray-800">

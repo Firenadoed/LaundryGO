@@ -68,12 +68,12 @@ export async function DELETE(
     }
 
     // Extract target user roles
-    const targetUserRoleNames = (targetUserRoles as any[]).flatMap((userRole: any) => {
+    const targetUserRoleNames = (targetUserRoles).flatMap((userRole) => {
       const roles = userRole.roles;
       if (Array.isArray(roles)) {
-        return roles.map((role: any) => role.name);
+        return roles.map((role) => role.name);
       }
-      return roles?.name ? [roles.name] : [];
+      const r = roles as unknown as { name: string } | { name: string }[] | null; const n = Array.isArray(r) ? r[0]?.name : r?.name; return n ? [n] : [];
     }).filter(Boolean);
     
     // Get current admin's roles to check permissions
@@ -94,12 +94,12 @@ export async function DELETE(
       );
     }
 
-    const adminRoleNames = (adminRoles as any[])?.flatMap((userRole: any) => {
+    const adminRoleNames = (adminRoles)?.flatMap((userRole) => {
       const roles = userRole.roles;
       if (Array.isArray(roles)) {
-        return roles.map((role: any) => role.name);
+        return roles.map((role) => role.name);
       }
-      return roles?.name ? [roles.name] : [];
+      const r = roles as unknown as { name: string } | { name: string }[] | null; const n = Array.isArray(r) ? r[0]?.name : r?.name; return n ? [n] : [];
     }).filter(Boolean) || [];
 
     // Prevent deletion of other admins
@@ -209,7 +209,7 @@ export async function DELETE(
           user_agent: request.headers.get('user-agent') || 'unknown',
           created_at: new Date().toISOString()
         });
-    } catch (auditError) {
+    } catch {
       // Don't fail the deletion if audit logging fails
     }
 
@@ -218,7 +218,7 @@ export async function DELETE(
       message: "User successfully deleted from all systems"
     });
 
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
       { error: "Failed to delete user" },
       { status: 500 }

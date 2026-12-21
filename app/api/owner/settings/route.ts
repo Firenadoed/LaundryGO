@@ -83,7 +83,7 @@ export async function GET(request: Request) {
       operatingHours: operatingHours || []
     })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('Settings API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }

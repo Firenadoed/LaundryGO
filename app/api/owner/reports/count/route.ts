@@ -1,9 +1,9 @@
 // app/api/owner/reports/count/route.ts
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { verifyOwnerAccess } from '@/lib/owner-auth'
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
     const auth = await verifyOwnerAccess()
     if (!auth.authorized) {

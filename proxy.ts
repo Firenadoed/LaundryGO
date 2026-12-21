@@ -1,9 +1,9 @@
 import { createServerClient } from '@supabase/ssr';
 import { type NextRequest, NextResponse } from 'next/server';
-import type { Database } from '@/lib/types/supabase';
 
-export async function middleware(request: NextRequest) {
-  let response = NextResponse.next({
+
+export async function proxy(request: NextRequest) {
+  const response = NextResponse.next({
     request: {
       headers: request.headers,
     },
@@ -38,7 +38,7 @@ export async function middleware(request: NextRequest) {
 
   // 2️⃣ Redirect logged-in users away from login page
  if ((pathname === '/login' || pathname === '/forgot-password') && user) {
-  console.log('🔄 User is logged in, redirecting from auth page:', pathname);
+  
     
     // Fetch user roles to determine where to redirect
     const { data: userRoles, error } = await supabase
@@ -67,7 +67,7 @@ export async function middleware(request: NextRequest) {
       name !== null && name !== undefined
     ) || [];
 
-    console.log("🎭 User roles for redirect:", roleNames);
+    
 
     // Determine redirect destination based on roles
     const roleRoutes: { [key: string]: string } = {
@@ -84,7 +84,7 @@ export async function middleware(request: NextRequest) {
     );
 
     const redirectPath = firstValidRole ? roleRoutes[firstValidRole] : '/';
-    console.log(`🔄 Redirecting logged-in user to: ${redirectPath}`);
+    
     
     return NextResponse.redirect(new URL(redirectPath, request.url));
   }
@@ -102,10 +102,10 @@ export async function middleware(request: NextRequest) {
   );
 
   if (matchedRoute) {
-    const [route, requiredRole] = matchedRoute;
+    const [, requiredRole] = matchedRoute;
 
     if (!user) {
-      console.log('🚫 No user found, redirecting to login');
+      
       return NextResponse.redirect(new URL('/login', request.url));
     }
 
@@ -124,7 +124,7 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL('/login', request.url));
     }
 
-    console.log("🔍 Raw userRoles data:", userRoles);
+    
 
     // 5️⃣ Extract role names - CORRECT approach for many-to-many relationship
     // The response structure is: [{ roles: { name: string } }]
@@ -138,11 +138,11 @@ export async function middleware(request: NextRequest) {
       name !== null && name !== undefined
     ) || [];
 
-    console.log("🎭 Extracted role names:", roleNames);
+    
 
     // 6️⃣ Check if user has the required role
     if (!roleNames.includes(requiredRole)) {
-      console.log(`❌ Access denied. User roles: ${roleNames}, Required: ${requiredRole}`);
+      
       
       // Redirect to the first valid role dashboard if available, else unauthorized
       const firstValidRole = roleNames.find(roleName => 
@@ -152,21 +152,21 @@ export async function middleware(request: NextRequest) {
       if (firstValidRole) {
         // Find the route for this role
         const roleRoute = Object.entries(protectedRoutes).find(
-          ([_, role]) => role === firstValidRole
+          ([, role]) => role === firstValidRole
         )?.[0];
         
         if (roleRoute) {
-          console.log(`🔄 Redirecting to user's role route: ${roleRoute}`);
+          
           return NextResponse.redirect(new URL(roleRoute, request.url));
         }
       }
       
       // No valid role found, redirect to unauthorized
-      console.log("🚫 No valid role found, redirecting to unauthorized");
+      
       return NextResponse.redirect(new URL('/unauthorized', request.url));
     }
 
-    console.log("✅ Access granted");
+    
   }
 
   return response;

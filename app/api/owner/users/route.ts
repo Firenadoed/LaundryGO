@@ -25,32 +25,20 @@ interface Branch {
   shop_id: string;
 }
 
-interface ShopUserAssignment {
-  user_id: string;
-  shop_id: string;
-  branch_id: string;
-  role_in_shop: string;
-}
 
-interface User {
-  id: string;
-  full_name: string;
-  email: string;
-  created_at: string;
-}
 
 // Helper function to verify owner access
 async function verifyOwnerAccess() {
   try {
     const supabaseAuth = await supabaseServer()
     
-    const { data: { session }, error: sessionError } = await supabaseAuth.auth.getSession()
+    const { data: { user }, error: userError } = await supabaseAuth.auth.getUser()
     
-    if (sessionError) {
+    if (userError) {
       return { authorized: false, error: "Session error", status: 401 }
     }
     
-    if (!session) {
+    if (!user) {
       return { authorized: false, error: "Not authenticated", status: 401 }
     }
 
@@ -64,7 +52,7 @@ async function verifyOwnerAccess() {
           name
         )
       `)
-      .eq("user_id", session.user.id) as { data: UserRole[] | null, error: any }
+      .eq("user_id", user.id) as { data: UserRole[] | null, error: { message: string } | null }
 
     if (roleError) {
       return { authorized: false, error: "Failed to check permissions", status: 500 }
@@ -80,8 +68,8 @@ async function verifyOwnerAccess() {
     const { data: shop, error: shopError } = await supabaseAdmin
       .from("shops")
       .select("id, name")
-      .eq("owner_id", session.user.id)
-      .single() as { data: Shop | null, error: any }
+      .eq("owner_id", user.id)
+      .single() as { data: Shop | null, error: { message: string } | null }
 
     if (shopError) {
       return { authorized: false, error: "No shop found for this owner", status: 404 }
@@ -96,7 +84,7 @@ async function verifyOwnerAccess() {
       .from("shop_branches")
       .select("id, name, shop_id")
       .eq("shop_id", shop.id)
-      .eq("is_active", true) as { data: Branch[] | null, error: any }
+      .eq("is_active", true) as { data: Branch[] | null, error: { message: string } | null }
 
     if (branchesError) {
       return { authorized: false, error: "Failed to fetch branches", status: 500 }
@@ -104,14 +92,14 @@ async function verifyOwnerAccess() {
 
     return { 
       authorized: true, 
-      userId: session.user.id,
+      userId: user.id,
       shopId: shop.id,
       shopName: shop.name,
       branches: branches || []
     }
 
-  } catch (error: any) {
-    return { authorized: false, error: error.message, status: 500 }
+  } catch {
+    return { authorized: false, error: "Internal server error", status: 500 }
   }
 }
 
@@ -144,7 +132,7 @@ export async function GET() {
       `)
       .eq("shop_id", authResult.shopId)
       .in("role_in_shop", ["employee", "delivery"])
-      .eq("is_active", true) as { data: any[] | null, error: any }
+      .eq("is_active", true) as { data: Array<{ users: { id: string; full_name: string | null; email: string; created_at: string }; role_in_shop: string; branch_id: string | null; branch: { name: string } | null }> | null, error: { message: string } | null }
 
     if (assignmentsError) {
       return NextResponse.json({ error: "Failed to fetch accounts" }, { status: 500 })
@@ -168,7 +156,7 @@ export async function GET() {
       branches: authResult.branches
     })
 
-  } catch (error: any) {
+  } catch {
     return NextResponse.json({ 
       error: "Internal server error" 
     }, { status: 500 })
@@ -194,7 +182,7 @@ export async function POST(request: Request) {
     }
 
     // Validate branch belongs to owner's shop
-    const isValidBranch = authResult.branches.some(branch => branch.id === branch_id)
+    const isValidBranch = (authResult.branches ?? []).some(branch => branch.id === branch_id)
     if (!isValidBranch) {
       return NextResponse.json({ 
         error: "Invalid branch selected" 
@@ -298,7 +286,7 @@ export async function POST(request: Request) {
       }
     })
 
-  } catch (error: any) {
+  } catch {
     return NextResponse.json({ error: "Failed to create user" }, { status: 500 })
   }
 }
@@ -323,7 +311,7 @@ export async function PUT(request: Request) {
       .select('user_id, branch_id')
       .eq('user_id', id)
       .eq('shop_id', authResult.shopId)
-      .single() as { data: { user_id: string; branch_id: string } | null, error: any }
+      .single() as { data: { user_id: string; branch_id: string } | null, error: { message: string } | null }
 
     if (assignmentError || !assignment) {
       return NextResponse.json({ error: "User not found or access denied" }, { status: 404 })
@@ -342,7 +330,7 @@ export async function PUT(request: Request) {
     // Update branch assignment if provided
     if (branch_id) {
       // Validate new branch belongs to owner's shop
-      const isValidBranch = authResult.branches.some(branch => branch.id === branch_id)
+      const isValidBranch = (authResult.branches ?? []).some(branch => branch.id === branch_id)
       if (!isValidBranch) {
         return NextResponse.json({ error: "Invalid branch selected" }, { status: 400 })
       }
@@ -371,7 +359,7 @@ export async function PUT(request: Request) {
 
     return NextResponse.json({ success: true })
 
-  } catch (error: any) {
+  } catch {
     return NextResponse.json({ error: "Failed to update user" }, { status: 500 })
   }
 }
@@ -396,7 +384,7 @@ export async function DELETE(request: Request) {
       .select('user_id')
       .eq('user_id', id)
       .eq('shop_id', authResult.shopId)
-      .single() as { data: { user_id: string } | null, error: any }
+      .single() as { data: { user_id: string } | null, error: { message: string } | null }
 
     if (assignmentError || !assignment) {
       return NextResponse.json({ error: "User not found or access denied" }, { status: 404 })
@@ -447,7 +435,7 @@ export async function DELETE(request: Request) {
       message: "User successfully deleted"
     })
 
-  } catch (error: any) {
+  } catch {
     return NextResponse.json({ error: "Failed to delete user" }, { status: 500 })
   }
 }

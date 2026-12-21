@@ -39,3 +39,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local / machine-specific
+android/
+.expo/
+.vscode/
+.grad*.properties
+local.properties
+
+!.env.example

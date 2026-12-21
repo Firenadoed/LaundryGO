@@ -9,20 +9,20 @@ export async function GET(request: Request) {
     const branchId = searchParams.get('branch_id')
     const limit = searchParams.get('limit') || '10'
     
-    console.log('📝 Activity logs API called:', { branchId, limit })
+    
 
     // 1. Check session (same as dashboard)
     const supabaseAuth = await supabaseServer()
-    const { data: { session } } = await supabaseAuth.auth.getSession()
+    const { data: { user } } = await supabaseAuth.auth.getUser()
 
-    if (!session) {
+    if (!user) {
       return NextResponse.json({ 
         logs: [],
         error: "Not authenticated" 
       }, { status: 401 })
     }
 
-    console.log("📝 Activity logs for owner:", session.user.id)
+    
 
     // 2. Verify owner role (same as dashboard)
     const { data: roleData } = await supabaseAdmin
@@ -31,9 +31,9 @@ export async function GET(request: Request) {
         user_id,
         roles (name)
       `)
-      .eq("user_id", session.user.id)
+      .eq("user_id", user.id)
 
-    const hasOwnerRole = roleData?.some((role: any) => role.roles?.name === 'owner')
+    const hasOwnerRole = roleData?.some((role) => { const r = role.roles as unknown as { name: string } | { name: string }[] | null; return (Array.isArray(r) ? r[0]?.name : r?.name) === 'owner'; })
     if (!hasOwnerRole) {
       return NextResponse.json({ 
         logs: [],
@@ -45,18 +45,18 @@ export async function GET(request: Request) {
     const { data: shop, error: shopError } = await supabaseAdmin
       .from('shops')
       .select('id, name')
-      .eq('owner_id', session.user.id)
+      .eq('owner_id', user.id)
       .single()
 
     if (shopError || !shop) {
-      console.log("⚠️ No shop found for owner:", session.user.id)
+      
       return NextResponse.json({ 
         logs: [],
         error: "No shop found for this owner"
       })
     }
 
-    console.log('🏪 Shop found:', shop.name)
+    
 
     // 4. Handle branch filtering
     let branchIds: string[] = []
@@ -94,7 +94,7 @@ export async function GET(request: Request) {
         .eq('is_active', true)
 
       if (branchesError || !branches) {
-        console.log("📝 No branches found for shop")
+        
         // Return empty if no branches
         return NextResponse.json({ 
           logs: [],
@@ -133,7 +133,7 @@ export async function GET(request: Request) {
       })
     }
 
-    console.log(`✅ Found ${logs?.length || 0} activity logs for shop: ${shop.name}`)
+    
     
     // 6. If no logs, check if table has any data at all
     if (!logs || logs.length === 0) {
@@ -144,7 +144,7 @@ export async function GET(request: Request) {
         .limit(1)
       
       if (count === 0) {
-        console.log('📝 Activity logs table is empty')
+        
         return NextResponse.json({
           logs: getMockLogs(shop.id),
           shop: shop,
@@ -176,7 +176,7 @@ export async function GET(request: Request) {
 }
 
 // Helper function for mock data
-function getMockLogs(shopId?: string): any[] {
+function getMockLogs(shopId?: string): Record<string, unknown>[] {
   return [
     {
       id: 'mock-1',

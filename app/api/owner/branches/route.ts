@@ -1,12 +1,12 @@
 // app/api/owner/branches/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { requireOwner, isOwnerOfShop } from '@/lib/owner-auth'
+import { requireOwner} from '@/lib/owner-auth'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
     // Verify owner access and get their shop ID
-    const { userId, shopId } = await requireOwner()
+    const { shopId } = await requireOwner()
 
     // Fetch branches only for this owner's shop
     const { data: branches, error } = await supabaseAdmin
@@ -27,11 +27,11 @@ export async function GET(request: NextRequest) {
       branches: branches || [] 
     })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error in branches fetch:', error)
     return NextResponse.json(
-      { error: error.message || 'Internal server error' },
-      { status: error.status || 500 }
+      { error: 'Internal server error' },
+      { status: 500 }
     )
   }
 }
@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     // Verify owner access and get their shop ID
-    const { userId, shopId } = await requireOwner()
+    const { shopId } = await requireOwner()
 
     const { name, address, latitude, longitude } = await request.json()
 
@@ -127,18 +127,18 @@ export async function POST(request: NextRequest) {
       message: 'Branch created successfully' 
     })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error in branch creation:', error)
     return NextResponse.json(
-      { error: error.message || 'Internal server error' },
-      { status: error.status || 500 }
+      { error: 'Internal server error' },
+      { status: 500 }
     )
   }
 }
 
 export async function PUT(request: NextRequest) {
   try {
-    const { userId, shopId } = await requireOwner()
+    const { shopId } = await requireOwner()
     const { id, name, address, latitude, longitude, is_active } = await request.json()
 
     if (!id) {
@@ -164,7 +164,7 @@ export async function PUT(request: NextRequest) {
     }
 
     // Update the branch
-    const updateData: any = {}
+    const updateData: Record<string, unknown> = {}
     if (name) updateData.name = name
     if (address) updateData.address = address
     if (latitude !== undefined) updateData.latitude = latitude
@@ -192,18 +192,18 @@ export async function PUT(request: NextRequest) {
       message: 'Branch updated successfully' 
     })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error in branch update:', error)
     return NextResponse.json(
-      { error: error.message || 'Internal server error' },
-      { status: error.status || 500 }
+      { error: 'Internal server error' },
+      { status: 500 }
     )
   }
 }
 
 export async function DELETE(request: NextRequest) {
   try {
-    const { userId, shopId } = await requireOwner()
+    const { shopId } = await requireOwner()
     const { searchParams } = new URL(request.url)
     const branchId = searchParams.get('id')
 
@@ -270,11 +270,11 @@ export async function DELETE(request: NextRequest) {
       message: 'Branch deleted successfully' 
     })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error in branch deletion:', error)
     return NextResponse.json(
-      { error: error.message || 'Internal server error' },
-      { status: error.status || 500 }
+      { error: 'Internal server error' },
+      { status: 500 }
     )
   }
 }

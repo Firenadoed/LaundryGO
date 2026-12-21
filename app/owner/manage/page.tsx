@@ -25,7 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/lib/ui/select"
-import { Toaster, toast } from "sonner"
+import { toast } from "sonner"
 
 type Account = {
   id: string
@@ -48,7 +48,7 @@ export default function ManageAccounts() {
 
   const [accounts, setAccounts] = useState<Account[]>([])
   const [branches, setBranches] = useState<Branch[]>([])
-  const [shopId, setShopId] = useState<string | null>(null)
+  const [, setShopId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [isAuthorized, setIsAuthorized] = useState(false)
 
@@ -108,7 +108,7 @@ export default function ManageAccounts() {
         setBranches(branches || [])
         setShopId(shopId)
         
-      } catch (error: any) {
+      } catch (error) {
         console.error("Error fetching accounts:", error)
         toast.error("Failed to load accounts")
       } finally {
@@ -174,8 +174,8 @@ export default function ManageAccounts() {
       setAccounts(accounts || [])
       setBranches(branches || [])
       
-    } catch (error: any) {
-      toast.error("Failed to add account: " + error.message)
+    } catch (error) {
+      toast.error("Failed to add account: " + (error instanceof Error ? error.message : 'Unknown error'))
     }
   }
 
@@ -210,8 +210,8 @@ export default function ManageAccounts() {
       const { accounts } = await response.json()
       setAccounts(accounts || [])
       
-    } catch (error: any) {
-      toast.error("Failed to update account: " + error.message)
+    } catch (error) {
+      toast.error("Failed to update account: " + (error instanceof Error ? error.message : 'Unknown error'))
     }
   }
 
@@ -240,8 +240,8 @@ export default function ManageAccounts() {
       const { accounts } = await response.json()
       setAccounts(accounts || [])
       
-    } catch (error: any) {
-      toast.error("Failed to delete account: " + error.message)
+    } catch (error) {
+      toast.error("Failed to delete account: " + (error instanceof Error ? error.message : 'Unknown error'))
     }
   }
 

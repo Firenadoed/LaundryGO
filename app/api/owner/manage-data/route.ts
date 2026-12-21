@@ -6,9 +6,9 @@ export async function GET() {
   try {
     const supabaseAuth = await supabaseServer()
     
-    const { data: { session }, error: sessionError } = await supabaseAuth.auth.getSession()
+    const { data: { user }, error: userError } = await supabaseAuth.auth.getUser()
     
-    if (sessionError || !session) {
+    if (userError || !user) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
     }
 
@@ -16,7 +16,7 @@ export async function GET() {
     const { data: shop, error: shopError } = await supabaseAdmin
       .from("shops")
       .select("id")
-      .eq("owner_id", session.user.id)
+      .eq("owner_id", user.id)
       .single()
 
     if (shopError || !shop) {
@@ -40,10 +40,10 @@ export async function GET() {
       shopId: shop.id
     })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error("Manage accounts error:", error)
     return NextResponse.json({ 
-      error: error.message 
+      error: "Internal server error" 
     }, { status: 500 })
   }
 }

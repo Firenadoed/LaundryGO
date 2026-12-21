@@ -48,7 +48,7 @@ export async function PUT(request: Request) {
 
     return NextResponse.json({ shop: data })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('Shop update API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }

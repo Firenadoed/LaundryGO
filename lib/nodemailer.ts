@@ -27,7 +27,7 @@ export async function sendEmailNodemailer({
     };
 
     const result = await transporter.sendMail(mailOptions);
-    console.log('Email sent successfully:', result.messageId);
+    
     return result;
   } catch (error) {
     console.error('Nodemailer error:', error);
