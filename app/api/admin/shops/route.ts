@@ -1,5 +1,5 @@
 // app/api/admin/shops/route.ts
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { supabaseServer } from '@/lib/supabaseServer'
 import { verifyAdminAccess } from '@/lib/auth-utils' // Import from your existing utils
 import { NextResponse } from 'next/server'
 
@@ -12,7 +12,9 @@ export async function GET() {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
-    const { data: shops, error } = await supabaseAdmin
+    const supabase = await supabaseServer()
+
+    const { data: shops, error } = await supabase
       .from('shops')
       .select(`
         id, 
@@ -78,8 +80,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Description too long" }, { status: 400 })
     }
 
+    const supabase = await supabaseServer()
+
     // Check for duplicate shop names
-    const { data: existingShop, error: checkError } = await supabaseAdmin
+    const { data: existingShop, error: checkError } = await supabase
       .from('shops')
       .select('id')
       .eq('name', name.trim())
@@ -93,7 +97,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Shop name already exists" }, { status: 400 })
     }
 
-    const { data: shop, error } = await supabaseAdmin
+    const { data: shop, error } = await supabase
       .from('shops')
       .insert([{ 
         name: name.trim(), 
@@ -108,7 +112,7 @@ export async function POST(request: Request) {
 
     // 🔒 Audit log the creation
     try {
-      await supabaseAdmin
+      await supabase
         .from('admin_audit_logs')
         .insert({
           admin_id: authResult.userId,

@@ -1,12 +1,11 @@
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { supabaseServer } from '@/lib/supabaseServer'
 import { NextResponse } from 'next/server'
 
 // GET - Fetch detergents and softeners for a specific branch
 export async function GET(request: Request) {
   try {
-    const supabaseAuth = await supabaseServer()
-    const { data: { user }, error: authError } = await supabaseAuth.auth.getUser()
+    const supabase = await supabaseServer()
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
 
     if (authError || !user) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
@@ -20,7 +19,7 @@ export async function GET(request: Request) {
     }
 
     // Get owner's shop
-    const { data: shop } = await supabaseAdmin
+    const { data: shop } = await supabase
       .from('shops')
       .select('id')
       .eq('owner_id', user.id)
@@ -31,7 +30,7 @@ export async function GET(request: Request) {
     }
 
     // Verify the branch belongs to owner's shop
-    const { data: branch } = await supabaseAdmin
+    const { data: branch } = await supabase
       .from('shop_branches')
       .select('id, name')
       .eq('id', branchId)
@@ -44,7 +43,7 @@ export async function GET(request: Request) {
     }
 
     // Get all detergent types with branch availability
-    const { data: detergents } = await supabaseAdmin
+    const { data: detergents } = await supabase
       .from('detergent_types')
       .select(`
         *,
@@ -57,7 +56,7 @@ export async function GET(request: Request) {
       .eq('branch_detergents.branch_id', branchId)
 
     // Get all softener types with branch availability
-    const { data: softeners } = await supabaseAdmin
+    const { data: softeners } = await supabase
       .from('softener_types')
       .select(`
         *,
@@ -102,8 +101,8 @@ export async function GET(request: Request) {
 // PATCH - Update detergent/softener availability and pricing
 export async function PATCH(request: Request) {
   try {
-    const supabaseAuth = await supabaseServer()
-    const { data: { user }, error: authError } = await supabaseAuth.auth.getUser()
+    const supabase = await supabaseServer()
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
 
     if (authError || !user) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
@@ -116,7 +115,7 @@ export async function PATCH(request: Request) {
     }
 
     // Verify the branch belongs to owner's shop
-    const { data: shop } = await supabaseAdmin
+    const { data: shop } = await supabase
       .from('shops')
       .select('id')
       .eq('owner_id', user.id)
@@ -126,7 +125,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "No shop found" }, { status: 404 })
     }
 
-    const { data: branch } = await supabaseAdmin
+    const { data: branch } = await supabase
       .from('shop_branches')
       .select('id')
       .eq('id', branchId)
@@ -142,7 +141,7 @@ export async function PATCH(request: Request) {
     const foreignKey = type === 'detergent' ? 'detergent_id' : 'softener_id'
 
     // Check if record exists
-    const { data: existing } = await supabaseAdmin
+    const { data: existing } = await supabase
       .from(tableName)
       .select('id')
       .eq('branch_id', branchId)
@@ -151,7 +150,7 @@ export async function PATCH(request: Request) {
 
     if (existing) {
       // Update existing
-      const { error } = await supabaseAdmin
+      const { error } = await supabase
         .from(tableName)
         .update({ 
           is_available,
@@ -162,7 +161,7 @@ export async function PATCH(request: Request) {
       if (error) throw error
     } else {
       // Insert new
-      const { error } = await supabaseAdmin
+      const { error } = await supabase
         .from(tableName)
         .insert([{
           branch_id: branchId,
@@ -185,8 +184,8 @@ export async function PATCH(request: Request) {
 // POST - Add new detergent/softener type (Owner can add for their shop)
 export async function POST(request: Request) {
   try {
-    const supabaseAuth = await supabaseServer()
-    const { data: { user }, error: authError } = await supabaseAuth.auth.getUser()
+    const supabase = await supabaseServer()
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
 
     if (authError || !user) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
@@ -199,7 +198,7 @@ export async function POST(request: Request) {
     }
 
     // Verify the branch belongs to owner's shop
-    const { data: shop } = await supabaseAdmin
+    const { data: shop } = await supabase
       .from('shops')
       .select('id')
       .eq('owner_id', user.id)
@@ -209,7 +208,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No shop found" }, { status: 404 })
     }
 
-    const { data: branch } = await supabaseAdmin
+    const { data: branch } = await supabase
       .from('shop_branches')
       .select('id')
       .eq('id', branchId)
@@ -224,7 +223,7 @@ export async function POST(request: Request) {
     const tableName = type === 'detergent' ? 'detergent_types' : 'softener_types'
 
     // Check if name already exists
-    const { data: existing } = await supabaseAdmin
+    const { data: existing } = await supabase
       .from(tableName)
       .select('id')
       .ilike('name', name.trim())
@@ -235,7 +234,7 @@ export async function POST(request: Request) {
     }
 
     // Insert new type with owner's custom price
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await supabase
       .from(tableName)
       .insert([{
         name: name.trim(),
@@ -250,7 +249,7 @@ export async function POST(request: Request) {
     const branchTableName = type === 'detergent' ? 'branch_detergents' : 'branch_softeners'
     const foreignKey = type === 'detergent' ? 'detergent_id' : 'softener_id'
 
-    await supabaseAdmin
+    await supabase
       .from(branchTableName)
       .insert([{
         branch_id: branchId,

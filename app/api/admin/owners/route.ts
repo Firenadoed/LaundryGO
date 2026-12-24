@@ -1,5 +1,6 @@
 // app/api/admin/owners/route.ts
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { supabaseServer } from '@/lib/supabaseServer'
+import { supabaseAnon } from '@/lib/supabaseAnon'
 import { verifyAdminAccess } from '@/lib/auth-utils' // Import from your existing utils
 import { NextResponse } from 'next/server'
 
@@ -12,7 +13,9 @@ export async function GET() {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
-    const { data: owners, error } = await supabaseAdmin
+    const supabase = await supabaseServer()
+
+    const { data: owners, error } = await supabase
       .from('shop_user_assignments')
       .select(`
         user_id,
@@ -69,8 +72,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid shop ID" }, { status: 400 })
     }
 
+    const supabase = await supabaseServer()
+    const normalizedEmail = email.trim().toLowerCase()
+
     // 🔒 Check if shop exists and doesn't already have an owner
-    const { data: shop, error: shopError } = await supabaseAdmin
+    const { data: shop, error: shopError } = await supabase
       .from('shops')
       .select('id, name, owner_id')
       .eq('id', shop_id)
@@ -87,10 +93,10 @@ export async function POST(request: Request) {
     }
 
     // 🔒 Check for duplicate email
-    const { data: existingUser, error: emailCheckError } = await supabaseAdmin
+    const { data: existingUser, error: emailCheckError } = await supabase
       .from('users')
       .select('id')
-      .eq('email', email.trim())
+      .eq('email', normalizedEmail)
       .maybeSingle()
 
     if (emailCheckError) {
@@ -101,39 +107,43 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Email already registered" }, { status: 400 })
     }
 
-    // 1. Create user with auth (admin API)
-    const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
-      email: email.trim(),
-      password: password,
-      email_confirm: true,
-      user_metadata: { full_name: full_name.trim() }
+    // 1. Create user with auth (public signUp)
+    const { data: authData, error: authError } = await supabaseAnon().auth.signUp({
+      email: normalizedEmail,
+      password,
+      options: {
+        data: { full_name: full_name.trim() },
+        emailRedirectTo: process.env.NEXT_PUBLIC_APP_URL ? `${process.env.NEXT_PUBLIC_APP_URL}/login` : undefined
+      }
     })
 
     if (authError) {
-      return NextResponse.json({ error: "Failed to create user account" }, { status: 500 })
+      const isDuplicate = authError.message?.toLowerCase().includes('already') || authError.status === 422
+      return NextResponse.json(
+        { error: isDuplicate ? "Email already registered" : "Failed to create user account" },
+        { status: isDuplicate ? 400 : 500 }
+      )
     }
 
-    if (!authData.user) {
-      return NextResponse.json({ error: "Failed to create user" }, { status: 500 })
+    if (!authData.user || !authData.user.identities || authData.user.identities.length === 0) {
+      return NextResponse.json({ error: "Email already registered" }, { status: 400 })
     }
 
     // 2. Create user profile
-    const { error: profileError } = await supabaseAdmin
+    const { error: profileError } = await supabase
       .from('users')
       .insert([{ 
         id: authData.user.id, 
         full_name: full_name.trim(), 
-        email: email.trim()
+        email: normalizedEmail
       }])
 
     if (profileError) {
-      // Cleanup auth user
-      await supabaseAdmin.auth.admin.deleteUser(authData.user.id)
       return NextResponse.json({ error: "Failed to create user profile" }, { status: 500 })
     }
 
     // 3. Get owner role
-    const { data: role, error: roleError } = await supabaseAdmin
+    const { data: role, error: roleError } = await supabase
       .from('roles')
       .select('id')
       .eq('name', 'owner')
@@ -141,13 +151,12 @@ export async function POST(request: Request) {
 
     if (roleError || !role) {
       // Cleanup
-      await supabaseAdmin.auth.admin.deleteUser(authData.user.id)
-      await supabaseAdmin.from('users').delete().eq('id', authData.user.id)
+      await supabase.from('users').delete().eq('id', authData.user.id)
       return NextResponse.json({ error: "Failed to assign owner role" }, { status: 500 })
     }
 
     // 4. Assign role to user
-    const { error: userRoleError } = await supabaseAdmin
+    const { error: userRoleError } = await supabase
       .from('user_roles')
       .insert([{ 
         user_id: authData.user.id, 
@@ -156,13 +165,12 @@ export async function POST(request: Request) {
 
     if (userRoleError) {
       // Cleanup
-      await supabaseAdmin.auth.admin.deleteUser(authData.user.id)
-      await supabaseAdmin.from('users').delete().eq('id', authData.user.id)
+      await supabase.from('users').delete().eq('id', authData.user.id)
       return NextResponse.json({ error: "Failed to assign user role" }, { status: 500 })
     }
 
     // 5. Assign to shop in shop_user_assignments
-    const { error: assignError } = await supabaseAdmin
+    const { error: assignError } = await supabase
       .from('shop_user_assignments')
       .insert([{ 
         user_id: authData.user.id, 
@@ -172,14 +180,13 @@ export async function POST(request: Request) {
 
     if (assignError) {
       // Cleanup
-      await supabaseAdmin.auth.admin.deleteUser(authData.user.id)
-      await supabaseAdmin.from('users').delete().eq('id', authData.user.id)
-      await supabaseAdmin.from('user_roles').delete().eq('user_id', authData.user.id)
+      await supabase.from('users').delete().eq('id', authData.user.id)
+      await supabase.from('user_roles').delete().eq('user_id', authData.user.id)
       return NextResponse.json({ error: "Failed to assign shop" }, { status: 500 })
     }
 
     // 6. Update the shops table with owner_id
-    const { error: shopUpdateError } = await supabaseAdmin
+    const { error: shopUpdateError } = await supabase
       .from('shops')
       .update({ 
         owner_id: authData.user.id,
@@ -189,16 +196,15 @@ export async function POST(request: Request) {
 
     if (shopUpdateError) {
       // Cleanup
-      await supabaseAdmin.auth.admin.deleteUser(authData.user.id)
-      await supabaseAdmin.from('users').delete().eq('id', authData.user.id)
-      await supabaseAdmin.from('user_roles').delete().eq('user_id', authData.user.id)
-      await supabaseAdmin.from('shop_user_assignments').delete().eq('user_id', authData.user.id)
+      await supabase.from('users').delete().eq('id', authData.user.id)
+      await supabase.from('user_roles').delete().eq('user_id', authData.user.id)
+      await supabase.from('shop_user_assignments').delete().eq('user_id', authData.user.id)
       return NextResponse.json({ error: "Failed to update shop ownership" }, { status: 500 })
     }
 
     // 🔒 Audit log the owner creation
     try {
-      await supabaseAdmin
+      await supabase
         .from('admin_audit_logs')
         .insert({
           admin_id: authResult.userId,
@@ -215,10 +221,11 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ 
       success: true,
+      emailConfirmationRequired: !authData.session,
       owner: {
         id: authData.user.id,
         full_name: full_name.trim(),
-        email: email.trim(),
+        email: normalizedEmail,
         shop_id,
         shop_name: shop.name
       }

@@ -1,6 +1,6 @@
 // app/api/owner/users/route.ts
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { supabaseServer } from '@/lib/supabaseServer'
+import { supabaseAnon } from '@/lib/supabaseAnon'
 import { NextResponse } from 'next/server'
 
 // Define proper TypeScript interfaces
@@ -25,25 +25,34 @@ interface Branch {
   shop_id: string;
 }
 
+interface ManagedStaffTarget {
+  in_shop: boolean;
+  is_manageable_in_shop: boolean;
+  has_other_shop_assignments: boolean;
+  has_privileged_role: boolean;
+}
 
+function errorResponse(msg: string, status: number) {
+  return NextResponse.json({ error: msg, message: msg }, { status })
+}
 
 // Helper function to verify owner access
 async function verifyOwnerAccess() {
   try {
-    const supabaseAuth = await supabaseServer()
+    const supabase = await supabaseServer()
     
-    const { data: { user }, error: userError } = await supabaseAuth.auth.getUser()
+    const { data: { user }, error: userError } = await supabase.auth.getUser()
     
     if (userError) {
-      return { authorized: false, error: "Session error", status: 401 }
+      return { authorized: false as const, error: "Session error", status: 401 }
     }
     
     if (!user) {
-      return { authorized: false, error: "Not authenticated", status: 401 }
+      return { authorized: false as const, error: "Not authenticated", status: 401 }
     }
 
     // Check if user has owner role
-    const { data: roleData, error: roleError } = await supabaseAdmin
+    const { data: roleData, error: roleError } = await supabase
       .from("user_roles")
       .select(`
         user_id,
@@ -55,43 +64,40 @@ async function verifyOwnerAccess() {
       .eq("user_id", user.id) as { data: UserRole[] | null, error: { message: string } | null }
 
     if (roleError) {
-      return { authorized: false, error: "Failed to check permissions", status: 500 }
+      return { authorized: false as const, error: "Failed to check permissions", status: 500 }
     }
 
     const hasOwnerRole = roleData?.some(role => role.roles?.name === 'owner')
     
     if (!hasOwnerRole) {
-      return { authorized: false, error: "Owner access required", status: 403 }
+      return { authorized: false as const, error: "Owner access required", status: 403 }
     }
 
     // Get owner's shop and branches
-    const { data: shop, error: shopError } = await supabaseAdmin
+    const { data: shop, error: shopError } = await supabase
       .from("shops")
       .select("id, name")
       .eq("owner_id", user.id)
       .single() as { data: Shop | null, error: { message: string } | null }
 
-    if (shopError) {
-      return { authorized: false, error: "No shop found for this owner", status: 404 }
-    }
-
-    if (!shop) {
-      return { authorized: false, error: "No shop found for this owner", status: 404 }
+    if (shopError || !shop) {
+      return { authorized: false as const, error: "No shop found for this owner", status: 404 }
     }
 
     // Get all branches for this shop
-    const { data: branches, error: branchesError } = await supabaseAdmin
+    const { data: branches, error: branchesError } = await supabase
       .from("shop_branches")
       .select("id, name, shop_id")
       .eq("shop_id", shop.id)
       .eq("is_active", true) as { data: Branch[] | null, error: { message: string } | null }
 
     if (branchesError) {
-      return { authorized: false, error: "Failed to fetch branches", status: 500 }
+      return { authorized: false as const, error: "Failed to fetch branches", status: 500 }
     }
 
     return { 
-      authorized: true, 
+      authorized: true as const, 
+      supabase,
       userId: user.id,
       shopId: shop.id,
       shopName: shop.name,
@@ -99,7 +105,7 @@ async function verifyOwnerAccess() {
     }
 
   } catch {
-    return { authorized: false, error: "Internal server error", status: 500 }
+    return { authorized: false as const, error: "Internal server error", status: 500 }
   }
 }
 
@@ -112,8 +118,10 @@ export async function GET() {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
+    const { supabase } = authResult
+
     // Get users with their branch assignments
-    const { data: assignments, error: assignmentsError } = await supabaseAdmin
+    const { data: assignments, error: assignmentsError } = await supabase
       .from("shop_user_assignments")
       .select(`
         user_id,
@@ -168,68 +176,73 @@ export async function POST(request: Request) {
   try {
     const authResult = await verifyOwnerAccess()
     if (!authResult.authorized) {
-      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
+      return errorResponse(authResult.error, authResult.status)
     }
 
+    const { supabase } = authResult
     const body = await request.json()
     
     const { email, password, name, role, branch_id } = body
 
     if (!email || !password || !name || !role || !branch_id) {
-      return NextResponse.json({ 
-        error: "Missing required fields" 
-      }, { status: 400 })
+      return errorResponse("Missing required fields", 400)
     }
 
     // Validate branch belongs to owner's shop
     const isValidBranch = (authResult.branches ?? []).some(branch => branch.id === branch_id)
     if (!isValidBranch) {
-      return NextResponse.json({ 
-        error: "Invalid branch selected" 
-      }, { status: 400 })
+      return errorResponse("Invalid branch selected", 400)
     }
 
     // Map frontend role to database role
     const dbRole = role === "deliveryman" ? "delivery" : role
     
     if (!["employee", "delivery"].includes(dbRole)) {
-      return NextResponse.json({ error: "Invalid role" }, { status: 400 })
+      return errorResponse("Invalid role", 400)
     }
 
+    const normalizedEmail = String(email).trim().toLowerCase()
+
     // Create user in auth
-    const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
-      email,
+    const { data: authData, error: authError } = await supabaseAnon().auth.signUp({
+      email: normalizedEmail,
       password,
-      email_confirm: true,
-      user_metadata: { 
-        name: name,
-        role: dbRole, 
-        shop_id: authResult.shopId,
-        branch_id: branch_id
+      options: {
+        data: { 
+          full_name: name,
+          name: name,
+          role: dbRole, 
+          shop_id: authResult.shopId,
+          branch_id: branch_id
+        },
+        emailRedirectTo: process.env.NEXT_PUBLIC_APP_URL ? `${process.env.NEXT_PUBLIC_APP_URL}/login` : undefined
       }
     })
 
     if (authError) {
-      return NextResponse.json({ error: "Failed to create user" }, { status: 400 })
+      const isDuplicate = authError.message?.toLowerCase().includes('already') || authError.status === 422
+      return errorResponse(isDuplicate ? "Email already registered" : "Failed to create user", 400)
+    }
+
+    if (!authData.user || !authData.user.identities || authData.user.identities.length === 0) {
+      return errorResponse("Email already registered", 400)
     }
 
     // Step 1: Create user in users table
-    const { error: userError } = await supabaseAdmin
+    const { error: userError } = await supabase
       .from('users')
       .insert({
         id: authData.user.id,
-        email: email,
+        email: normalizedEmail,
         full_name: name,
       })
 
     if (userError) {
-      // Clean up auth user if DB insert fails
-      await supabaseAdmin.auth.admin.deleteUser(authData.user.id)
-      return NextResponse.json({ error: "Failed to create user record" }, { status: 400 })
+      return errorResponse("Failed to create user record", 400)
     }
 
     // Step 2: Add to user_roles table
-    const { data: roleData, error: roleLookupError } = await supabaseAdmin
+    const { data: roleData, error: roleLookupError } = await supabase
       .from('roles')
       .select('id')
       .eq('name', dbRole)
@@ -237,12 +250,11 @@ export async function POST(request: Request) {
 
     if (roleLookupError || !roleData) {
       // Clean up
-      await supabaseAdmin.auth.admin.deleteUser(authData.user.id)
-      await supabaseAdmin.from('users').delete().eq('id', authData.user.id)
-      return NextResponse.json({ error: "Failed to assign role" }, { status: 400 })
+      await supabase.from('users').delete().eq('id', authData.user.id)
+      return errorResponse("Failed to assign role", 400)
     }
 
-    const { error: userRoleError } = await supabaseAdmin
+    const { error: userRoleError } = await supabase
       .from('user_roles')
       .insert({
         user_id: authData.user.id,
@@ -251,13 +263,12 @@ export async function POST(request: Request) {
 
     if (userRoleError) {
       // Clean up
-      await supabaseAdmin.auth.admin.deleteUser(authData.user.id)
-      await supabaseAdmin.from('users').delete().eq('id', authData.user.id)
-      return NextResponse.json({ error: "Failed to assign role" }, { status: 400 })
+      await supabase.from('users').delete().eq('id', authData.user.id)
+      return errorResponse("Failed to assign role", 400)
     }
 
     // Step 3: Add to shop_user_assignments table with branch
-    const { error: assignmentError } = await supabaseAdmin
+    const { error: assignmentError } = await supabase
       .from('shop_user_assignments')
       .insert({
         user_id: authData.user.id,
@@ -269,17 +280,17 @@ export async function POST(request: Request) {
 
     if (assignmentError) {
       // Clean up
-      await supabaseAdmin.auth.admin.deleteUser(authData.user.id)
-      await supabaseAdmin.from('users').delete().eq('id', authData.user.id)
-      await supabaseAdmin.from('user_roles').delete().eq('user_id', authData.user.id)
-      return NextResponse.json({ error: "Failed to assign to shop" }, { status: 400 })
+      await supabase.from('users').delete().eq('id', authData.user.id)
+      await supabase.from('user_roles').delete().eq('user_id', authData.user.id)
+      return errorResponse("Failed to assign to shop", 400)
     }
 
     return NextResponse.json({ 
       success: true,
+      emailConfirmationRequired: !authData.session,
       user: {
         id: authData.user.id,
-        email,
+        email: normalizedEmail,
         name,
         role,
         branch_id
@@ -287,102 +298,63 @@ export async function POST(request: Request) {
     })
 
   } catch {
-    return NextResponse.json({ error: "Failed to create user" }, { status: 500 })
+    return errorResponse("Failed to create user", 500)
   }
 }
 
-const MANAGEABLE_STAFF_ROLES = new Set(['employee', 'delivery'])
-const PRIVILEGED_ROLES = new Set(['admin', 'superadmin', 'owner'])
-
-async function inspectManagedStaffTarget(targetUserId: string, ownerShopId: string) {
-  const [assignmentsRes, rolesRes, ownedShopsRes] = await Promise.all([
-    supabaseAdmin
-      .from('shop_user_assignments')
-      .select('shop_id, branch_id, role_in_shop')
-      .eq('user_id', targetUserId),
-    supabaseAdmin
-      .from('user_roles')
-      .select('roles(name)')
-      .eq('user_id', targetUserId),
-    supabaseAdmin
-      .from('shops')
-      .select('id')
-      .eq('owner_id', targetUserId)
-      .limit(1)
-  ])
-
-  const assignments = assignmentsRes.data ?? []
-  const shopAssignment = assignments.find(a => a.shop_id === ownerShopId)
-  const hasOtherShopAssignments = assignments.some(a => a.shop_id !== ownerShopId)
-
-  const roleNames = (rolesRes.data ?? [])
-    .map((row: { roles: { name: string } | { name: string }[] | null }) =>
-      Array.isArray(row.roles) ? row.roles[0]?.name : row.roles?.name
-    )
-    .filter((n): n is string => Boolean(n))
-
-  const hasPrivilegedRole =
-    roleNames.some(r => PRIVILEGED_ROLES.has(r)) ||
-    (ownedShopsRes.data?.length ?? 0) > 0 ||
-    assignments.some(a => !MANAGEABLE_STAFF_ROLES.has(a.role_in_shop))
-
-  return {
-    shopAssignment,
-    isManageableInShop: Boolean(
-      shopAssignment && MANAGEABLE_STAFF_ROLES.has(shopAssignment.role_in_shop)
-    ),
-    hasOtherShopAssignments,
-    hasPrivilegedRole
-  }
-}
-
-// PUT - Update user (including branch assignment)
+// PUT - Update user (including branch assignment and optional password reset email)
 export async function PUT(request: Request) {
   try {
     const authResult = await verifyOwnerAccess()
     if (!authResult.authorized || !authResult.shopId) {
-      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
+      return errorResponse(authResult.authorized ? "No shop found" : authResult.error, authResult.authorized ? 404 : authResult.status)
     }
 
-    const { id, name, password, branch_id } = await request.json()
+    const { supabase } = authResult
+    const { id, name, password, sendPasswordReset, branch_id } = await request.json()
 
     if (!id) {
-      return NextResponse.json({ error: "User ID required" }, { status: 400 })
+      return errorResponse("User ID required", 400)
     }
 
     if (id === authResult.userId) {
-      return NextResponse.json({ error: "Cannot modify your own account via staff management" }, { status: 403 })
+      return errorResponse("Cannot modify your own account via staff management", 403)
     }
 
-    const target = await inspectManagedStaffTarget(id, authResult.shopId)
+    const { data: rpcData, error: rpcError } = await supabase.rpc('inspect_managed_staff_target', {
+      p_target_user_id: id,
+      p_owner_shop_id: authResult.shopId,
+    })
 
-    if (!target.shopAssignment) {
-      return NextResponse.json({ error: "User not found or access denied" }, { status: 404 })
+    if (rpcError) {
+      return errorResponse("Failed to verify staff account", 500)
     }
 
-    if (!target.isManageableInShop || target.hasPrivilegedRole) {
-      return NextResponse.json(
-        { error: "Cannot manage privileged or non-staff accounts" },
-        { status: 403 }
-      )
+    const target: ManagedStaffTarget | null = Array.isArray(rpcData) ? (rpcData[0] ?? null) : rpcData
+
+    if (!target || !target.in_shop) {
+      return errorResponse("User not found or access denied", 404)
     }
 
-    if ((password || name) && target.hasOtherShopAssignments) {
-      return NextResponse.json(
-        { error: "Cannot modify global credentials or profile for a user assigned to other shops" },
-        { status: 403 }
-      )
+    if (!target.is_manageable_in_shop || target.has_privileged_role) {
+      return errorResponse("Cannot manage privileged or non-staff accounts", 403)
+    }
+
+    const wantsPasswordReset = sendPasswordReset === true || Boolean(typeof password === 'string' && password.trim())
+
+    if ((wantsPasswordReset || name) && target.has_other_shop_assignments) {
+      return errorResponse("Cannot modify global credentials or profile for a user assigned to other shops", 403)
     }
 
     // Update user's name
     if (name) {
-      const { error: updateError } = await supabaseAdmin
+      const { error: updateError } = await supabase
         .from('users')
         .update({ full_name: name })
         .eq('id', id)
 
       if (updateError) {
-        return NextResponse.json({ error: "Failed to update user" }, { status: 400 })
+        return errorResponse("Failed to update user", 400)
       }
     }
 
@@ -391,114 +363,132 @@ export async function PUT(request: Request) {
       // Validate new branch belongs to owner's shop
       const isValidBranch = (authResult.branches ?? []).some(branch => branch.id === branch_id)
       if (!isValidBranch) {
-        return NextResponse.json({ error: "Invalid branch selected" }, { status: 400 })
+        return errorResponse("Invalid branch selected", 400)
       }
 
-      const { error: branchUpdateError } = await supabaseAdmin
+      const { error: branchUpdateError } = await supabase
         .from('shop_user_assignments')
         .update({ branch_id })
         .eq('user_id', id)
         .eq('shop_id', authResult.shopId)
 
       if (branchUpdateError) {
-        return NextResponse.json({ error: "Failed to update branch" }, { status: 400 })
+        return errorResponse("Failed to update branch", 400)
       }
     }
 
-    // Update password if provided (only reached for single-shop, non-privileged staff)
-    if (password) {
-      const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(
-        id,
-        { password }
-      )
-      if (authError) {
-        return NextResponse.json({ error: "Failed to update password" }, { status: 400 })
+    // Send self-service password reset email if requested (only reached for single-shop, non-privileged staff)
+    if (wantsPasswordReset) {
+      const { data: targetUser, error: targetUserError } = await supabase
+        .from('users')
+        .select('email')
+        .eq('id', id)
+        .single()
+
+      if (targetUserError || !targetUser?.email) {
+        return errorResponse("Failed to look up staff email for password reset", 400)
       }
+
+      const origin = (process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin).replace(/\/$/, '')
+      const { error: resetError } = await supabaseAnon().auth.resetPasswordForEmail(
+        targetUser.email,
+        { redirectTo: `${origin}/callback` }
+      )
+
+      if (resetError) {
+        return errorResponse("Failed to send password reset email", 400)
+      }
+
+      return NextResponse.json({
+        success: true,
+        passwordResetSent: true,
+        message: 'Account updated. A password reset link has been emailed to the staff member.'
+      })
     }
 
     return NextResponse.json({ success: true })
 
   } catch {
-    return NextResponse.json({ error: "Failed to update user" }, { status: 500 })
+    return errorResponse("Failed to update user", 500)
   }
 }
 
-// DELETE - Remove staff from owner's shop; only delete global account if single-shop non-privileged staff
+// DELETE - Remove staff from owner's shop; revoke login if single-shop non-privileged staff
 export async function DELETE(request: Request) {
   try {
     const authResult = await verifyOwnerAccess()
     if (!authResult.authorized || !authResult.shopId) {
-      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
+      return errorResponse(authResult.authorized ? "No shop found" : authResult.error, authResult.authorized ? 404 : authResult.status)
     }
 
+    const { supabase } = authResult
     const { id } = await request.json()
 
     if (!id) {
-      return NextResponse.json({ error: "User ID required" }, { status: 400 })
+      return errorResponse("User ID required", 400)
     }
 
     if (id === authResult.userId) {
-      return NextResponse.json({ error: "Cannot delete your own account" }, { status: 403 })
+      return errorResponse("Cannot delete your own account", 403)
     }
 
-    const target = await inspectManagedStaffTarget(id, authResult.shopId)
+    const { data: rpcData, error: rpcError } = await supabase.rpc('inspect_managed_staff_target', {
+      p_target_user_id: id,
+      p_owner_shop_id: authResult.shopId,
+    })
 
-    if (!target.shopAssignment) {
-      return NextResponse.json({ error: "User not found or access denied" }, { status: 404 })
+    if (rpcError) {
+      return errorResponse("Failed to verify staff account", 500)
     }
 
-    if (!target.isManageableInShop) {
-      return NextResponse.json(
-        { error: "Only employee and delivery staff can be removed from this endpoint" },
-        { status: 403 }
-      )
+    const target: ManagedStaffTarget | null = Array.isArray(rpcData) ? (rpcData[0] ?? null) : rpcData
+
+    if (!target || !target.in_shop) {
+      return errorResponse("User not found or access denied", 404)
+    }
+
+    if (!target.is_manageable_in_shop) {
+      return errorResponse("Only employee and delivery staff can be removed from this endpoint", 403)
     }
 
     // 1. Always remove from this shop's assignments first
-    const { error: assignmentDeleteError } = await supabaseAdmin
+    const { error: assignmentDeleteError } = await supabase
       .from('shop_user_assignments')
       .delete()
       .eq('user_id', id)
       .eq('shop_id', authResult.shopId)
 
     if (assignmentDeleteError) {
-      return NextResponse.json({ error: "Failed to remove user from shop" }, { status: 500 })
+      return errorResponse("Failed to remove user from shop", 500)
     }
 
-    // Separate shop removal from global account deletion:
-    // never delete global auth/profile if user has privileged roles or assignments in other shops.
-    if (target.hasPrivilegedRole || target.hasOtherShopAssignments) {
+    // Separate shop removal from global access revocation:
+    // never revoke global roles if user has privileged roles or assignments in other shops.
+    if (target.has_privileged_role || target.has_other_shop_assignments) {
       return NextResponse.json({
         success: true,
+        accessRevoked: true,
         message: "User removed from your shop (global account retained)"
       })
     }
 
-    // 2. Delete from user_roles
-    await supabaseAdmin
+    // 2. Delete from user_roles so login is immediately revoked
+    const { error: rolesDeleteError } = await supabase
       .from('user_roles')
       .delete()
       .eq('user_id', id)
 
-    // 3. Delete from users table
-    await supabaseAdmin
-      .from('users')
-      .delete()
-      .eq('id', id)
-
-    // 4. Delete from Auth system
-    const { error: authDeleteError } = await supabaseAdmin.auth.admin.deleteUser(id)
-
-    if (authDeleteError) {
-      return NextResponse.json({ error: "Failed to delete user account" }, { status: 500 })
+    if (rolesDeleteError) {
+      return errorResponse("Removed from shop, but failed to revoke application access", 500)
     }
 
     return NextResponse.json({
       success: true,
-      message: "User successfully deleted"
+      accessRevoked: true,
+      message: "User removed from shop and application access revoked"
     })
 
   } catch {
-    return NextResponse.json({ error: "Failed to delete user" }, { status: 500 })
+    return errorResponse("Failed to delete user", 500)
   }
 }

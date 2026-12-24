@@ -1,6 +1,5 @@
 // app/api/admin/pending-requests/delete/route.ts
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { supabaseServer } from '@/lib/supabaseServer'
 
 // Helper function to verify admin access
@@ -15,7 +14,7 @@ async function verifyAdminAccess() {
     }
 
     // Check if user has admin role
-    const { data: roleData, error: roleError } = await supabaseAdmin
+    const { data: roleData, error: roleError } = await supabaseAuth
       .from("user_roles")
       .select(`
         user_id,
@@ -72,8 +71,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid request ID format" }, { status: 400 })
     }
 
+    const supabase = await supabaseServer()
+
     // 🔒 Verify the request exists before deletion
-    const { data: existingRequest, error: checkError } = await supabaseAdmin
+    const { data: existingRequest, error: checkError } = await supabase
       .from('pending_shop_requests')
       .select('id, shop_name, email')
       .eq('id', requestId)
@@ -84,7 +85,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 🔒 Perform deletion
-    const { error } = await supabaseAdmin
+    const { error } = await supabase
       .from('pending_shop_requests')
       .delete()
       .eq('id', requestId)
@@ -95,7 +96,7 @@ export async function POST(request: NextRequest) {
 
     // 🔒 Audit log the deletion
     try {
-      await supabaseAdmin
+      await supabase
         .from('admin_audit_logs')
         .insert({
           admin_id: authResult.userId,

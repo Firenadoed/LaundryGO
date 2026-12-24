@@ -1,4 +1,3 @@
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { supabaseServer } from '@/lib/supabaseServer'
 import { NextResponse } from 'next/server'
 
@@ -51,7 +50,7 @@ export async function GET() {
     }
 
     // Check for employee role
-    const { data: roleData, error: roleError } = await supabaseAdmin
+    const { data: roleData, error: roleError } = await supabaseAuth
       .from("user_roles")
       .select(`
         user_id,
@@ -80,7 +79,7 @@ export async function GET() {
     }
 
     // Get employee assignments
-    const { data: assignments, error: assignmentsError } = await supabaseAdmin
+    const { data: assignments, error: assignmentsError } = await supabaseAuth
       .from('shop_user_assignments')
       .select(`
         shop_id,

@@ -1,11 +1,10 @@
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { supabaseServer } from '@/lib/supabaseServer'
 import { NextResponse } from 'next/server'
 
 export async function PUT(request: Request) {
   try {
-    const supabaseAuth = await supabaseServer()
-    const { data: { user }, error: authError } = await supabaseAuth.auth.getUser()
+    const supabase = await supabaseServer()
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
 
     if (authError || !user) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
@@ -18,7 +17,7 @@ export async function PUT(request: Request) {
     }
 
     // Verify the branch belongs to user's shop
-    const { data: branch, error: branchError } = await supabaseAdmin
+    const { data: branch, error: branchError } = await supabase
       .from('shop_branches')
       .select('id, shop_id')
       .eq('id', branchId)
@@ -28,7 +27,7 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "Branch not found" }, { status: 404 })
     }
 
-    const { data: shop } = await supabaseAdmin
+    const { data: shop } = await supabase
       .from('shops')
       .select('id')
       .eq('id', branch.shop_id)
@@ -40,7 +39,7 @@ export async function PUT(request: Request) {
     }
 
     // Delete existing contacts for this branch
-    await supabaseAdmin
+    await supabase
       .from('branch_contacts')
       .delete()
       .eq('branch_id', branchId)
@@ -53,7 +52,7 @@ export async function PUT(request: Request) {
       is_primary: contact.is_primary
     }))
 
-    const { error: insertError } = await supabaseAdmin
+    const { error: insertError } = await supabase
       .from('branch_contacts')
       .insert(contactsToInsert)
 

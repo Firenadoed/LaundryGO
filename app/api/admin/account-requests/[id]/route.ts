@@ -1,5 +1,6 @@
 // app/api/admin/account-requests/[id]/route.ts
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { supabaseServer } from '@/lib/supabaseServer'
+import { supabaseAnon } from '@/lib/supabaseAnon'
 import { verifyAdminAccess } from '@/lib/auth-utils'
 import { NextResponse } from 'next/server'
 import { sendEmailNodemailer } from '@/lib/nodemailer'
@@ -49,8 +50,10 @@ export async function PUT(
       return NextResponse.json({ error: "Invalid request ID" }, { status: 400 })
     }
 
+    const supabase = await supabaseServer()
+
     // 1. Get the account request
-    const { data: accountRequest, error: fetchError } = await supabaseAdmin
+    const { data: accountRequest, error: fetchError } = await supabase
       .from('account_requests')
       .select('*')
       .eq('id', id)
@@ -68,10 +71,11 @@ export async function PUT(
 
     // 🔒 Check for duplicate email before approval
     if (action === 'approve') {
-      const { data: existingUser, error: emailCheckError } = await supabaseAdmin
+      const normalizedEmail = accountRequest.email.trim().toLowerCase()
+      const { data: existingUser, error: emailCheckError } = await supabase
         .from('users')
         .select('id')
-        .eq('email', accountRequest.email)
+        .eq('email', normalizedEmail)
         .maybeSingle()
 
       if (emailCheckError) {
@@ -85,17 +89,22 @@ export async function PUT(
     }
 
     // 2. Process based on action
+    let emailConfirmationRequired = false
     if (action === 'approve') {
       if (!authResult.userId) {
         return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
       }
-      await createShopFromRequest(accountRequest)
+      const createResult = await createShopFromRequest(supabase, accountRequest)
+      if (!createResult.ok) {
+        return NextResponse.json({ error: createResult.error }, { status: createResult.status })
+      }
+      emailConfirmationRequired = createResult.emailConfirmationRequired
     } else {
       await sendRejectionEmail(accountRequest.email, accountRequest.name)
     }
 
     // 3. DELETE the account request from table (for both approve and reject)
-    const { error: deleteError } = await supabaseAdmin
+    const { error: deleteError } = await supabase
       .from('account_requests')
       .delete()
       .eq('id', id)
@@ -107,7 +116,7 @@ export async function PUT(
 
     // 🔒 Audit log the action
     try {
-      await supabaseAdmin
+      await supabase
         .from('admin_audit_logs')
         .insert({
           admin_id: authResult.userId,
@@ -127,6 +136,7 @@ export async function PUT(
 
     return NextResponse.json({ 
       success: true,
+      emailConfirmationRequired,
       message: `Account request ${action}ed successfully and removed from system`
     })
 
@@ -156,7 +166,9 @@ export async function GET(
       return NextResponse.json({ error: "Invalid request ID" }, { status: 400 })
     }
 
-    const { data: accountRequest, error } = await supabaseAdmin
+    const supabase = await supabaseServer()
+
+    const { data: accountRequest, error } = await supabase
       .from('account_requests')
       .select('*')
       .eq('id', id)
@@ -265,45 +277,62 @@ async function sendRejectionEmail(email: string, name: string) {
 }
 
 // Helper function to create shop from approved request
-async function createShopFromRequest(accountRequest: { email: string; name: string; contact: string; shop_name: string; shop_address: string; latitude: number; longitude: number }) {
+async function createShopFromRequest(
+  supabase: Awaited<ReturnType<typeof supabaseServer>>,
+  requestData: { email: string; name: string; contact: string; shop_name: string; shop_address: string; latitude: number; longitude: number }
+) {
   // 🔒 Better password generation
-  const randomPassword = generateSecurePassword()
+  const password = generateSecurePassword()
+  const normalizedEmail = requestData.email.trim().toLowerCase()
 
   // 1. Create auth user (owner)
-  const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
-    email: accountRequest.email,
-    password: randomPassword,
-    email_confirm: true,
-    user_metadata: { 
-      full_name: accountRequest.name,
-      phone: accountRequest.contact
+  const { data: authData, error: authError } = await supabaseAnon().auth.signUp({
+    email: normalizedEmail,
+    password,
+    options: {
+      data: {
+        full_name: requestData.name,
+        phone: requestData.contact
+      },
+      emailRedirectTo: process.env.NEXT_PUBLIC_APP_URL ? `${process.env.NEXT_PUBLIC_APP_URL}/login` : undefined
     }
   })
 
   if (authError) {
     console.error('Auth user creation error:', authError);
-    throw new Error("Failed to create user account")
+    const isDuplicate = authError.message?.toLowerCase().includes('already') || authError.status === 422
+    return {
+      ok: false as const,
+      error: isDuplicate ? 'Email already registered' : 'Failed to create user account',
+      status: isDuplicate ? 400 : 500
+    }
+  }
+
+  if (!authData.user || !authData.user.identities || authData.user.identities.length === 0) {
+    return {
+      ok: false as const,
+      error: 'Email already registered',
+      status: 400
+    }
   }
 
   // 2. Create user profile
-  const { error: profileError } = await supabaseAdmin
+  const { error: profileError } = await supabase
     .from('users')
     .insert([{ 
       id: authData.user.id, 
-      full_name: accountRequest.name, 
-      email: accountRequest.email,
-      phone: accountRequest.contact
+      full_name: requestData.name, 
+      email: normalizedEmail,
+      phone: requestData.contact
     }])
 
   if (profileError) {
     console.error('Profile creation error:', profileError);
-    // Cleanup auth user
-    await supabaseAdmin.auth.admin.deleteUser(authData.user.id)
-    throw new Error("Failed to create user profile")
+    return { ok: false as const, error: "Failed to create user profile", status: 500 }
   }
 
   // 3. Get owner role
-  const { data: role, error: roleError } = await supabaseAdmin
+  const { data: role, error: roleError } = await supabase
     .from('roles')
     .select('id')
     .eq('name', 'owner')
@@ -312,13 +341,12 @@ async function createShopFromRequest(accountRequest: { email: string; name: stri
   if (roleError || !role) {
     console.error('Role fetch error:', roleError);
     // Cleanup
-    await supabaseAdmin.auth.admin.deleteUser(authData.user.id)
-    await supabaseAdmin.from('users').delete().eq('id', authData.user.id)
-    throw new Error("Failed to assign owner role")
+    await supabase.from('users').delete().eq('id', authData.user.id)
+    return { ok: false as const, error: "Failed to assign owner role", status: 500 }
   }
 
   // 4. Assign role to user
-  const { error: userRoleError } = await supabaseAdmin
+  const { error: userRoleError } = await supabase
     .from('user_roles')
     .insert([{ 
       user_id: authData.user.id, 
@@ -328,17 +356,16 @@ async function createShopFromRequest(accountRequest: { email: string; name: stri
   if (userRoleError) {
     console.error('User role assignment error:', userRoleError);
     // Cleanup
-    await supabaseAdmin.auth.admin.deleteUser(authData.user.id)
-    await supabaseAdmin.from('users').delete().eq('id', authData.user.id)
-    throw new Error("Failed to assign user role")
+    await supabase.from('users').delete().eq('id', authData.user.id)
+    return { ok: false as const, error: "Failed to assign user role", status: 500 }
   }
 
   // 5. Create shop
-  const { data: shop, error: shopError } = await supabaseAdmin
+  const { data: shop, error: shopError } = await supabase
     .from('shops')
     .insert([{
-      name: accountRequest.shop_name,
-      description: `Laundry shop at ${accountRequest.shop_address}`,
+      name: requestData.shop_name,
+      description: `Laundry shop at ${requestData.shop_address}`,
       owner_id: authData.user.id
     }])
     .select()
@@ -347,21 +374,20 @@ async function createShopFromRequest(accountRequest: { email: string; name: stri
   if (shopError) {
     console.error('Shop creation error:', shopError);
     // Cleanup
-    await supabaseAdmin.auth.admin.deleteUser(authData.user.id)
-    await supabaseAdmin.from('users').delete().eq('id', authData.user.id)
-    await supabaseAdmin.from('user_roles').delete().eq('user_id', authData.user.id)
-    throw new Error("Failed to create shop")
+    await supabase.from('users').delete().eq('id', authData.user.id)
+    await supabase.from('user_roles').delete().eq('user_id', authData.user.id)
+    return { ok: false as const, error: "Failed to create shop", status: 500 }
   }
 
   // 6. Create shop branch
-  const { data: branch, error: branchError } = await supabaseAdmin
+  const { data: branch, error: branchError } = await supabase
     .from('shop_branches')
     .insert([{
       shop_id: shop.id,
       name: 'Main Branch',
-      address: accountRequest.shop_address,
-      latitude: accountRequest.latitude,
-      longitude: accountRequest.longitude
+      address: requestData.shop_address,
+      latitude: requestData.latitude,
+      longitude: requestData.longitude
     }])
     .select()
     .single()
@@ -369,15 +395,14 @@ async function createShopFromRequest(accountRequest: { email: string; name: stri
   if (branchError) {
     console.error('Branch creation error:', branchError);
     // Cleanup
-    await supabaseAdmin.auth.admin.deleteUser(authData.user.id)
-    await supabaseAdmin.from('users').delete().eq('id', authData.user.id)
-    await supabaseAdmin.from('user_roles').delete().eq('user_id', authData.user.id)
-    await supabaseAdmin.from('shops').delete().eq('id', shop.id)
-    throw new Error("Failed to create shop branch")
+    await supabase.from('users').delete().eq('id', authData.user.id)
+    await supabase.from('user_roles').delete().eq('user_id', authData.user.id)
+    await supabase.from('shops').delete().eq('id', shop.id)
+    return { ok: false as const, error: "Failed to create shop branch", status: 500 }
   }
 
   // 7. Create shop user assignment
-  const { error: assignmentError } = await supabaseAdmin
+  const { error: assignmentError } = await supabase
     .from('shop_user_assignments')
     .insert([{
       user_id: authData.user.id,
@@ -390,29 +415,30 @@ async function createShopFromRequest(accountRequest: { email: string; name: stri
   if (assignmentError) {
     console.error('Assignment creation error:', assignmentError);
     // Cleanup
-    await supabaseAdmin.auth.admin.deleteUser(authData.user.id)
-    await supabaseAdmin.from('users').delete().eq('id', authData.user.id)
-    await supabaseAdmin.from('user_roles').delete().eq('user_id', authData.user.id)
-    await supabaseAdmin.from('shops').delete().eq('id', shop.id)
-    await supabaseAdmin.from('shop_branches').delete().eq('id', branch.id)
-    throw new Error("Failed to create shop assignment")
+    await supabase.from('users').delete().eq('id', authData.user.id)
+    await supabase.from('user_roles').delete().eq('user_id', authData.user.id)
+    await supabase.from('shops').delete().eq('id', shop.id)
+    await supabase.from('shop_branches').delete().eq('id', branch.id)
+    return { ok: false as const, error: "Failed to create shop assignment", status: 500 }
   }
 
   // 8. Create default services for the branch
-  await createDefaultServices(branch.id)
+  await createDefaultServices(supabase, branch.id)
 
   // 9. Send approval email with credentials
   await sendApprovalEmail(
-    accountRequest.email,
-    accountRequest.name,
-    randomPassword,
-    accountRequest.shop_name
+    normalizedEmail,
+    requestData.name,
+    password,
+    requestData.shop_name
   )
 
   return {
+    ok: true as const,
     shopId: shop.id,
     branchId: branch.id,
-    ownerId: authData.user.id
+    ownerId: authData.user.id,
+    emailConfirmationRequired: !authData.session
   }
 }
 
@@ -438,7 +464,10 @@ function generateSecurePassword(): string {
 }
 
 // Helper function to create default services
-async function createDefaultServices(branchId: string) {
+async function createDefaultServices(
+  supabase: Awaited<ReturnType<typeof supabaseServer>>,
+  branchId: string
+) {
   try {
     const defaultServices = [
       {
@@ -469,7 +498,7 @@ async function createDefaultServices(branchId: string) {
       branch_id: branchId
     }))
 
-    const { error: servicesError } = await supabaseAdmin
+    const { error: servicesError } = await supabase
       .from('shop_services')
       .insert(servicesWithBranchId)
 

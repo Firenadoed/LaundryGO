@@ -59,6 +59,7 @@ export default function ManageAccounts() {
   const [newName, setNewName] = useState("")
   const [newEmail, setNewEmail] = useState("")
   const [newPassword, setNewPassword] = useState("")
+  const [sendPasswordReset, setSendPasswordReset] = useState(false)
   const [newRole, setNewRole] = useState<"employee" | "deliveryman">("employee")
   const [selectedBranchId, setSelectedBranchId] = useState("")
   const [searchEmployee, setSearchEmployee] = useState("")
@@ -160,8 +161,8 @@ export default function ManageAccounts() {
       })
 
       if (!res.ok) {
-        const err = await res.json()
-        toast.error(`Error: ${err.message}`)
+        const err = await res.json().catch(() => ({}))
+        toast.error(`Error: ${err.error || err.message || 'Request failed'}`)
         return
       }
 
@@ -189,21 +190,23 @@ export default function ManageAccounts() {
         body: JSON.stringify({
           id: selected.id,
           name: newName,
-          password: newPassword,
+          sendPasswordReset,
           branch_id: selectedBranchId,
         }),
       })
 
       if (!res.ok) {
-        const err = await res.json()
-        toast.error(`Error: ${err.message}`)
+        const err = await res.json().catch(() => ({}))
+        toast.error(`Error: ${err.error || err.message || 'Request failed'}`)
         return
       }
 
-      toast.success("Account updated successfully")
+      const data = await res.json().catch(() => ({}))
+      toast.success(data.message || "Account updated successfully")
       setOpenEdit(false)
       setSelected(null)
       setSelectedBranchId("")
+      setSendPasswordReset(false)
       
       // Refresh accounts
       const response = await fetch('/api/owner/users')
@@ -226,12 +229,13 @@ export default function ManageAccounts() {
       })
 
       if (!res.ok) {
-        const err = await res.json()
-        toast.error(`Error: ${err.message}`)
+        const err = await res.json().catch(() => ({}))
+        toast.error(`Error: ${err.error || err.message || 'Request failed'}`)
         return
       }
 
-      toast.success("Account deleted successfully")
+      const data = await res.json().catch(() => ({}))
+      toast.success(data.message || "Account deleted successfully")
       setOpenDelete(false)
       setSelected(null)
       
@@ -310,6 +314,7 @@ export default function ManageAccounts() {
                             setNewName(acc.name)
                             setNewEmail(acc.email)
                             setNewPassword("")
+                            setSendPasswordReset(false)
                             setNewRole(acc.role)
                             setSelectedBranchId(acc.branch_id)
                             setOpenEdit(true)
@@ -450,12 +455,15 @@ export default function ManageAccounts() {
                 value={newEmail} 
                 disabled 
               />
-              <Input 
-                placeholder="Enter new password (leave blank to keep current)" 
-                type="password" 
-                value={newPassword} 
-                onChange={(e) => setNewPassword(e.target.value)} 
-              />
+              <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={sendPasswordReset}
+                  onChange={(e) => setSendPasswordReset(e.target.checked)}
+                  className="h-4 w-4 rounded border-gray-300"
+                />
+                <span>Send password reset email</span>
+              </label>
               <Select value={selectedBranchId} onValueChange={setSelectedBranchId}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select Branch" />

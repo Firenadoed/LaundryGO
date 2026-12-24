@@ -1,5 +1,4 @@
 // app/api/owner/check-auth/route.ts
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { supabaseServer } from '@/lib/supabaseServer'
 import { NextResponse } from 'next/server'
 
@@ -17,9 +16,9 @@ interface UserRole {
 export async function GET() {
   try {
     // Use the same server client for session check as in login
-    const supabaseAuth = await supabaseServer()
+    const supabase = await supabaseServer()
     
-    const { data: { user }, error: userError } = await supabaseAuth.auth.getUser()
+    const { data: { user }, error: userError } = await supabase.auth.getUser()
     
     if (userError) {
       console.error("Session error:", userError)
@@ -30,8 +29,8 @@ export async function GET() {
       return NextResponse.json({ authorized: false, error: "Not authenticated" })
     }
 
-    // Use supabaseAdmin for role query (bypasses RLS)
-    const { data: roleData, error: roleError } = await supabaseAdmin
+    // Query user roles
+    const { data: roleData, error: roleError } = await supabase
       .from("user_roles")
       .select(`
         user_id,

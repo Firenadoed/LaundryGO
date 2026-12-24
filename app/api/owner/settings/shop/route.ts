@@ -1,11 +1,10 @@
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { supabaseServer } from '@/lib/supabaseServer'
 import { NextResponse } from 'next/server'
 
 export async function PUT(request: Request) {
   try {
-    const supabaseAuth = await supabaseServer()
-    const { data: { user }, error: authError } = await supabaseAuth.auth.getUser()
+    const supabase = await supabaseServer()
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
 
     if (authError || !user) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
@@ -18,7 +17,7 @@ export async function PUT(request: Request) {
     }
 
     // Verify the shop belongs to the user
-    const { data: shop } = await supabaseAdmin
+    const { data: shop } = await supabase
       .from('shops')
       .select('id')
       .eq('id', shopId)
@@ -29,7 +28,7 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "Shop not found or access denied" }, { status: 404 })
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await supabase
       .from('shops')
       .update({
         name,

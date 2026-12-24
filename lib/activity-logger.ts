@@ -1,6 +1,5 @@
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
-
-const supabase = supabaseAdmin
+import { supabaseServer } from '@/lib/supabaseServer'
+import { supabaseAnon } from '@/lib/supabaseAnon'
 
 /**
  * Log an activity (MAIN FUNCTION)
@@ -19,7 +18,22 @@ export async function logActivity(params: {
   shopId: string  // REQUIRED - links to shop
 }) {
   try {
+    if (params.action === 'login_failed' || params.shopId === 'system') {
+      const { data, error } = await supabaseAnon().rpc('log_auth_event', {
+        p_actor_name: params.actorName,
+        p_description: params.description,
+        p_severity: params.severity || 'warning'
+      })
 
+      if (error) {
+        console.error('❌ Failed to log auth event:', error.message)
+        return null
+      }
+
+      return data
+    }
+
+    const supabase = await supabaseServer()
     const { data, error } = await supabase
       .from('activity_logs')
       .insert({
@@ -54,6 +68,7 @@ export async function logActivity(params: {
  */
 export async function getShopIdFromBranch(branchId: string): Promise<string | null> {
   try {
+    const supabase = await supabaseServer()
     const { data, error } = await supabase
       .from('shop_branches')
       .select('shop_id')

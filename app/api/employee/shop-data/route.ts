@@ -1,6 +1,5 @@
 // app/api/employee/shop-data/route.ts
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { supabaseServer } from '@/lib/supabaseServer'
 
 export async function GET(request: NextRequest) {
@@ -21,7 +20,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Verify employee assignment
-    const { data: assignment, error: assignmentError } = await supabaseAdmin
+    const { data: assignment, error: assignmentError } = await supabaseAuth
       .from('shop_user_assignments')
       .select('id, shop_id, user_id')
       .eq('user_id', user.id)
@@ -44,7 +43,7 @@ export async function GET(request: NextRequest) {
       methodsResponse
     ] = await Promise.all([
       // 1. Get services for this branch
-      supabaseAdmin
+      supabaseAuth
         .from('shop_services')
         .select('id, name, price_per_kg, description')
         .eq('branch_id', branchId)
@@ -52,7 +51,7 @@ export async function GET(request: NextRequest) {
         .order('name'),
 
       // 2. Get available detergents for this branch
-      supabaseAdmin
+      supabaseAuth
         .from('branch_detergents')
         .select(`
           id,
@@ -70,7 +69,7 @@ export async function GET(request: NextRequest) {
         .order('display_order'),
 
       // 3. Get available softeners for this branch
-      supabaseAdmin
+      supabaseAuth
         .from('branch_softeners')
         .select(`
           id,
@@ -88,7 +87,7 @@ export async function GET(request: NextRequest) {
         .order('display_order'),
 
       // 4. Get available methods for this branch (EXCLUDE PICKUP)
-      supabaseAdmin
+      supabaseAuth
         .from('branch_methods')
         .select(`
           is_enabled,

@@ -1,10 +1,8 @@
 // app/api/account-requests/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { sendEmailNodemailer } from '@/lib/nodemailer';
-import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { supabaseAnon } from '@/lib/supabaseAnon';
 import { rateLimit } from '@/lib/rate-limit';
-
-const supabase = supabaseAdmin;
 
 function escapeHtml(value: string): string {
   return value
@@ -112,91 +110,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 🔒 Check for existing accounts with proper error handling
-    let existingUser, existingShop, pendingRequest, pendingShopRequest;
-
-    try {
-      // 1. Check if email already exists in users table
-      const userResult = await supabase
-        .from('users')
-        .select('id')
-        .eq('email', email.trim().toLowerCase())
-        .maybeSingle();
-
-      existingUser = userResult.data;
-
-      // 2. Check if shop name already exists
-      const shopResult = await supabase
-        .from('shops')
-        .select('id')
-        .ilike('name', shopName.trim())
-        .maybeSingle();
-
-      existingShop = shopResult.data;
-
-      // 3. Check for pending requests with this email
-      const pendingResult = await supabase
-        .from('account_requests')
-        .select('id')
-        .eq('email', email.trim().toLowerCase())
-        .eq('status', 'pending')
-        .maybeSingle();
-
-      pendingRequest = pendingResult.data;
-
-      // 4. Check for pending requests with this shop name
-      const pendingShopResult = await supabase
-        .from('account_requests')
-        .select('id')
-        .ilike('shop_name', shopName.trim())
-        .eq('status', 'pending')
-        .maybeSingle();
-
-      pendingShopRequest = pendingShopResult.data;
-
-    } catch {
-      // Use generic error message to avoid information disclosure
-      return NextResponse.json(
-        { error: 'Failed to validate request' },
-        { status: 500 }
-      );
-    }
-
-    // Prevent email / pending-request enumeration: return a generic response
-    // rather than disclosing whether an email is already registered or pending.
-    if (existingUser || pendingRequest) {
-      return NextResponse.json(
-        {
-          success: true,
-          message: 'Account request submitted successfully'
-        },
-        { status: 201 }
-      );
-    }
-
-    if (existingShop || pendingShopRequest) {
-      return NextResponse.json(
-        { error: 'Unable to submit request with the provided shop name' },
-        { status: 409 }
-      );
-    }
-
-    // 🔒 Save to database using regular client
-    const { error: dbError } = await supabase
-      .from('account_requests')
-      .insert([
-        {
-          name: name.trim(),
-          email: email.trim().toLowerCase(),
-          contact: contact.trim(),
-          shop_name: shopName.trim(),
-          shop_address: shopAddress.trim(),
-          latitude: lat,
-          longitude: lng,
-          location_address: locationAddress?.trim() || null,
-          status: 'pending'
-        }
-      ]);
+    // 🔒 Validate duplicates and submit via RPC
+    const { data, error: dbError } = await supabaseAnon().rpc('submit_account_request', {
+      p_name: name.trim(),
+      p_email: email.trim().toLowerCase(),
+      p_contact: contact.trim(),
+      p_shop_name: shopName.trim(),
+      p_shop_address: shopAddress.trim(),
+      p_latitude: lat,
+      p_longitude: lng,
+      p_location_address: locationAddress?.trim() || null
+    });
 
     if (dbError) {
       console.error('Database error:', dbError);
@@ -216,6 +140,32 @@ export async function POST(request: NextRequest) {
         );
       }
       
+      return NextResponse.json(
+        { error: 'Failed to submit account request' },
+        { status: 500 }
+      );
+    }
+
+    // Prevent email / pending-request enumeration: return a generic response
+    // rather than disclosing whether an email is already registered or pending.
+    if (data?.status === 'duplicate_email') {
+      return NextResponse.json(
+        {
+          success: true,
+          message: 'Account request submitted successfully'
+        },
+        { status: 201 }
+      );
+    }
+
+    if (data?.status === 'duplicate_shop') {
+      return NextResponse.json(
+        { error: 'Unable to submit request with the provided shop name' },
+        { status: 409 }
+      );
+    }
+
+    if (data?.status !== 'created') {
       return NextResponse.json(
         { error: 'Failed to submit account request' },
         { status: 500 }

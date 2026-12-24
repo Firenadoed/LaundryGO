@@ -1,11 +1,10 @@
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { supabaseServer } from '@/lib/supabaseServer'
 import { NextResponse } from 'next/server'
 
 export async function GET(request: Request) {
   try {
-    const supabaseAuth = await supabaseServer()
-    const { data: { user }, error: authError } = await supabaseAuth.auth.getUser()
+    const supabase = await supabaseServer()
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
 
     if (authError || !user) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
@@ -19,7 +18,7 @@ export async function GET(request: Request) {
     }
 
     // Verify the branch belongs to owner's shop
-    const { data: shop } = await supabaseAdmin
+    const { data: shop } = await supabase
       .from('shops')
       .select('id')
       .eq('owner_id', user.id)
@@ -29,7 +28,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "No shop found" }, { status: 404 })
     }
 
-    const { data: branch } = await supabaseAdmin
+    const { data: branch } = await supabase
       .from('shop_branches')
       .select('id, shop_id')
       .eq('id', branchId)
@@ -42,7 +41,7 @@ export async function GET(request: Request) {
     }
 
     // Get shop data
-    const { data: shopData, error: shopError } = await supabaseAdmin
+    const { data: shopData, error: shopError } = await supabase
       .from('shops')
       .select('id, name, description, logo_url, cover_image_url')
       .eq('id', shop.id)
@@ -54,7 +53,7 @@ export async function GET(request: Request) {
     }
 
     // Get contacts
-    const { data: contacts, error: contactsError } = await supabaseAdmin
+    const { data: contacts, error: contactsError } = await supabase
       .from('branch_contacts')
       .select('*')
       .eq('branch_id', branchId)
@@ -66,7 +65,7 @@ export async function GET(request: Request) {
     }
 
     // Get operating hours
-    const { data: operatingHours, error: hoursError } = await supabaseAdmin
+    const { data: operatingHours, error: hoursError } = await supabase
       .from('branch_operating_hours')
       .select('*')
       .eq('branch_id', branchId)

@@ -1,6 +1,6 @@
 // app/api/owner/reports/reply/route.ts
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { supabaseServer } from '@/lib/supabaseServer'
 import { verifyOwnerAccess } from '@/lib/owner-auth'
 import { sendEmailNodemailer } from '@/lib/nodemailer'
 
@@ -26,8 +26,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Report ID and message required' }, { status: 400 })
     }
 
+    const supabase = await supabaseServer()
+
     // Get report details scoped strictly to the authenticated owner's shop
-    const { data: report, error: reportError } = await supabaseAdmin
+    const { data: report, error: reportError } = await supabase
       .from('issue_reports')
       .select('customer_email, customer_name, status, shop_id')
       .eq('id', reportId)
@@ -41,7 +43,7 @@ export async function POST(request: NextRequest) {
     const nextStatus = report.status === 'pending' ? 'in_progress' : report.status
 
     // Update report status scoped to the owner's shop
-    const { error: updateError } = await supabaseAdmin
+    const { error: updateError } = await supabase
       .from('issue_reports')
       .update({
         status: nextStatus,
@@ -109,7 +111,7 @@ export async function POST(request: NextRequest) {
 
     // Audit log
     try {
-      await supabaseAdmin
+      await supabase
         .from('admin_audit_logs')
         .insert({
           admin_id: auth.userId,

@@ -1539,14 +1539,22 @@ export default function ManageShops() {
                 className="text-base h-12 text-lg"
                 required
               />
-              <Input 
-                placeholder="Email" 
-                type="email"
-                value={newOwnerEmail} 
-                onChange={(e) => setNewOwnerEmail(e.target.value)} 
-                className="text-base h-12 text-lg"
-                required
-              />
+              <div>
+                <Input 
+                  placeholder="Email" 
+                  type="email"
+                  value={newOwnerEmail} 
+                  onChange={(e) => setNewOwnerEmail(e.target.value)} 
+                  className="text-base h-12 text-lg"
+                  disabled={Boolean(editingOwner)}
+                  required
+                />
+                {editingOwner && (
+                  <p className="text-xs text-gray-500 mt-1">
+                    Login email cannot be changed here. The owner must update their email from account settings.
+                  </p>
+                )}
+              </div>
               {/* Only show password field when adding new owner */}
               {!editingOwner && (
                 <Input 

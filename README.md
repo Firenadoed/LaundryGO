@@ -65,12 +65,18 @@ Copy `.env.example` to `.env.local` and fill in your credentials:
 # Supabase
 NEXT_PUBLIC_SUPABASE_URL=your-supabase-project-url
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
 
 # Email (Nodemailer / Gmail app password)
 EMAIL_USER=your-email@gmail.com
 EMAIL_APP_PASSWORD=your-gmail-app-password
 ```
+
+| Variable | Required | Description |
+| :--- | :--- | :--- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Yes | Supabase project URL. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | Supabase publishable/anon key (all access is enforced via session-aware RLS, storage bucket policies, and narrow Postgres RPCs — no `SUPABASE_SERVICE_ROLE_KEY` is required). |
+| `EMAIL_USER` | Optional | Gmail address used by Nodemailer (`lib/nodemailer.ts`) for transactional emails. |
+| `EMAIL_APP_PASSWORD` | Optional | Gmail App Password for `EMAIL_USER`. |
 
 ### 3. Run & Verify
 
@@ -92,9 +98,10 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ## Security & Production Notes
 
-- **Authentication & Authorization:** `proxy.ts` verifies sessions via `supabase.auth.getUser()` and gates `/admin`, `/owner`, and `/employee` by role. API route handlers pair Supabase Row Level Security (RLS) with server-side shop/branch ownership checks (`lib/owner-auth.ts`) and magic-byte validation on image uploads.
-- **Rate Limiting:** [`lib/rate-limit.ts`](./lib/rate-limit.ts) implements a lightweight per-instance in-memory `Map` rate limiter. For multi-instance or serverless production deployments on Vercel, pair or replace it with a distributed store (such as Upstash Redis) or Vercel Firewall rate-limiting rules.
-- **Service Role Key:** Keep `SUPABASE_SERVICE_ROLE_KEY` strictly server-side (`lib/supabaseAdmin.ts`); never expose it with a `NEXT_PUBLIC_` prefix.
+- **Zero `service_role` Key at Runtime:** LaundryGO runs 100% on `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` with session-aware `supabaseServer()` clients, Supabase Row Level Security (RLS), shop-scoped `storage.objects` policies, and narrow `SECURITY DEFINER` Postgres RPCs for atomic operations. No `SUPABASE_SERVICE_ROLE_KEY` is used or required.
+- **Authentication & Authorization:** `proxy.ts` verifies sessions via `supabase.auth.getUser()` and gates `/admin`, `/owner`, and `/employee` by role. API route handlers pair RLS with server-side shop/branch ownership checks (`lib/owner-auth.ts`) and magic-byte validation on image uploads.
+- **Distributed Rate Limiting:** [`lib/rate-limit.ts`](./lib/rate-limit.ts) implements shared, multi-instance Postgres-backed rate limiting via the `public.check_rate_limit` RPC, with a per-instance in-memory fallback.
+- **Account Recovery & Staff Revocation:** Password recovery uses self-service `resetPasswordForEmail` flows, and staff access revocation is enforced on a shop-scoped basis without elevating to a service-role client.
 
 ## License
 

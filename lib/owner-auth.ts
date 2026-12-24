@@ -1,6 +1,5 @@
 // lib/owner-auth.ts
 import { supabaseServer } from './supabaseServer'
-import { supabaseAdmin } from './supabaseAdmin'
 
 export type AuthResult = {
   authorized: boolean;
@@ -22,7 +21,7 @@ export async function verifyOwnerAccess(): Promise<AuthResult> {
     }
 
     // Check if user has owner role in any shop
-    const { data: shopAssignment, error: shopError } = await supabaseAdmin
+    const { data: shopAssignment, error: shopError } = await supabase
       .from("shop_user_assignments")
       .select(`
         shop_id,
@@ -74,7 +73,8 @@ export async function requireOwner(): Promise<{ userId: string; shopId: string; 
 // Check if user is owner of specific shop
 export async function isOwnerOfShop(userId: string, shopId: string): Promise<boolean> {
   try {
-    const { data } = await supabaseAdmin
+    const supabase = await supabaseServer()
+    const { data } = await supabase
       .from("shop_user_assignments")
       .select("id")
       .eq("user_id", userId)
@@ -94,7 +94,8 @@ export async function isOwnerOfShop(userId: string, shopId: string): Promise<boo
 // Check if user is owner of specific branch
 export async function isOwnerOfBranch(userId: string, branchId: string): Promise<boolean> {
   try {
-    const { data } = await supabaseAdmin
+    const supabase = await supabaseServer()
+    const { data } = await supabase
       .from("shop_user_assignments")
       .select("id")
       .eq("user_id", userId)
@@ -114,7 +115,8 @@ export async function isOwnerOfBranch(userId: string, branchId: string): Promise
 // Get all shops where user is owner
 export async function getOwnedShops(userId: string): Promise<Array<{shop_id: string, branch_id?: string}>> {
   try {
-    const { data } = await supabaseAdmin
+    const supabase = await supabaseServer()
+    const { data } = await supabase
       .from("shop_user_assignments")
       .select("shop_id, branch_id")
       .eq("user_id", userId)
@@ -132,7 +134,8 @@ export async function getOwnedShops(userId: string): Promise<Array<{shop_id: str
 // Get owner's primary shop info
 export async function getOwnerShopInfo(userId: string): Promise<{shopId: string, branchId?: string} | null> {
   try {
-    const { data } = await supabaseAdmin
+    const supabase = await supabaseServer()
+    const { data } = await supabase
       .from("shop_user_assignments")
       .select("shop_id, branch_id")
       .eq("user_id", userId)

@@ -1,5 +1,4 @@
 // app/api/owner/shop-data/route.ts
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { supabaseServer } from '@/lib/supabaseServer'
 import { NextResponse } from 'next/server'
 
@@ -17,9 +16,9 @@ interface UserRole {
 export async function GET() {
   try {
     // Use the same server client for session check as in login
-    const supabaseAuth = await supabaseServer()
+    const supabase = await supabaseServer()
     
-    const { data: { user }, error: userError } = await supabaseAuth.auth.getUser()
+    const { data: { user }, error: userError } = await supabase.auth.getUser()
     
     if (userError) {
       console.error("User error:", userError)
@@ -30,8 +29,8 @@ export async function GET() {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
     }
 
-    // Use supabaseAdmin for role query (bypasses RLS)
-    const { data: roleData, error: roleError } = await supabaseAdmin
+    // Query user roles
+    const { data: roleData, error: roleError } = await supabase
       .from("user_roles")
       .select(`
         user_id,
@@ -59,7 +58,7 @@ export async function GET() {
     }
 
     // Get shop data
-    const { data: shop, error: shopError } = await supabaseAdmin
+    const { data: shop, error: shopError } = await supabase
       .from('shops')
       .select('id, name, description, owner_id, logo_url, cover_image_url')
       .eq('owner_id', user.id)
@@ -76,7 +75,7 @@ export async function GET() {
     }
 
     // Get branches
-    const { data: branches, error: branchesError } = await supabaseAdmin
+    const { data: branches, error: branchesError } = await supabase
       .from('shop_branches')
       .select('id, name, address, shop_id, is_active')
       .eq('shop_id', shop.id)
@@ -93,7 +92,7 @@ export async function GET() {
     if (branches && branches.length > 0) {
       const branchIds = branches.map(branch => branch.id)
       
-      const { data: hoursData, error: hoursError } = await supabaseAdmin
+      const { data: hoursData, error: hoursError } = await supabase
         .from('branch_operating_hours')
         .select('*')
         .in('branch_id', branchIds)

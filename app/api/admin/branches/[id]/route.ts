@@ -1,5 +1,5 @@
 // app/api/admin/branches/[id]/route.ts
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { supabaseServer } from '@/lib/supabaseServer'
 import { verifyAdminAccess } from '@/lib/auth-utils'
 import { NextResponse } from 'next/server'
 
@@ -67,8 +67,10 @@ export async function PUT(
       return NextResponse.json({ error: "Invalid coordinate values" }, { status: 400 })
     }
 
+    const supabase = await supabaseServer()
+
     // 🔒 Verify branch exists and get current data for audit
-    const { data: currentBranch, error: branchCheckError } = await supabaseAdmin
+    const { data: currentBranch, error: branchCheckError } = await supabase
       .from('shop_branches')
       .select(`
         id, 
@@ -89,7 +91,7 @@ export async function PUT(
     }
 
     // Update the branch
-    const { data: branch, error } = await supabaseAdmin
+    const { data: branch, error } = await supabase
       .from('shop_branches')
       .update({
         name: name.trim(),
@@ -120,7 +122,7 @@ export async function PUT(
     try {
       // Handle both array and object formats for shops
 
-      await supabaseAdmin
+      await supabase
         .from('admin_audit_logs')
         .insert({
           admin_id: authResult.userId,
@@ -176,8 +178,10 @@ export async function DELETE(
       return NextResponse.json({ error: "Invalid branch ID" }, { status: 400 })
     }
 
+    const supabase = await supabaseServer()
+
     // 🔒 Verify branch exists and get data for audit logging
-    const { data: branch, error: branchCheckError } = await supabaseAdmin
+    const { data: branch, error: branchCheckError } = await supabase
       .from('shop_branches')
       .select(`
         id, 
@@ -198,15 +202,15 @@ export async function DELETE(
 
     // Delete related records with error handling
     const deletionOperations = [
-      () => supabaseAdmin.from('branch_contacts').delete().eq('branch_id', id),
-      () => supabaseAdmin.from('branch_detergents').delete().eq('branch_id', id),
-      () => supabaseAdmin.from('branch_methods').delete().eq('branch_id', id),
-      () => supabaseAdmin.from('branch_operating_hours').delete().eq('branch_id', id),
-      () => supabaseAdmin.from('branch_service_options').delete().eq('branch_id', id),
-      () => supabaseAdmin.from('branch_softeners').delete().eq('branch_id', id),
-      () => supabaseAdmin.from('shop_services').delete().eq('branch_id', id),
-      () => supabaseAdmin.from('shop_user_assignments').delete().eq('branch_id', id),
-      () => supabaseAdmin.from('order_history').delete().eq('branch_id', id),
+      () => supabase.from('branch_contacts').delete().eq('branch_id', id),
+      () => supabase.from('branch_detergents').delete().eq('branch_id', id),
+      () => supabase.from('branch_methods').delete().eq('branch_id', id),
+      () => supabase.from('branch_operating_hours').delete().eq('branch_id', id),
+      () => supabase.from('branch_service_options').delete().eq('branch_id', id),
+      () => supabase.from('branch_softeners').delete().eq('branch_id', id),
+      () => supabase.from('shop_services').delete().eq('branch_id', id),
+      () => supabase.from('shop_user_assignments').delete().eq('branch_id', id),
+      () => supabase.from('order_history').delete().eq('branch_id', id),
     ]
 
     // Execute all deletion operations with error handling
@@ -221,7 +225,7 @@ export async function DELETE(
 
     // Handle orders and related records
     try {
-      const { data: orders, error: ordersFetchError } = await supabaseAdmin
+      const { data: orders, error: ordersFetchError } = await supabase
         .from('orders')
         .select('id')
         .eq('branch_id', id)
@@ -230,10 +234,10 @@ export async function DELETE(
         const orderIds = orders.map(o => o.id)
         
         const orderDeletionOperations = [
-          () => supabaseAdmin.from('order_items').delete().in('order_id', orderIds),
-          () => supabaseAdmin.from('payments').delete().in('order_id', orderIds),
-          () => supabaseAdmin.from('deliveries').delete().in('order_id', orderIds),
-          () => supabaseAdmin.from('orders').delete().in('id', orderIds),
+          () => supabase.from('order_items').delete().in('order_id', orderIds),
+          () => supabase.from('payments').delete().in('order_id', orderIds),
+          () => supabase.from('deliveries').delete().in('order_id', orderIds),
+          () => supabase.from('orders').delete().in('id', orderIds),
         ]
 
         for (const operation of orderDeletionOperations) {
@@ -247,7 +251,7 @@ export async function DELETE(
 
     // Final branch deletion
     try {
-      const { error: finalDeleteError } = await supabaseAdmin
+      const { error: finalDeleteError } = await supabase
         .from('shop_branches')
         .delete()
         .eq('id', id)
@@ -267,7 +271,7 @@ export async function DELETE(
       const shopsRaw = branch.shops as unknown as { name: string } | { name: string }[] | null;
       const shopName = Array.isArray(shopsRaw) ? shopsRaw[0]?.name : shopsRaw?.name;
 
-      await supabaseAdmin
+      await supabase
         .from('admin_audit_logs')
         .insert({
           admin_id: authResult.userId,
@@ -318,7 +322,9 @@ export async function GET(
       return NextResponse.json({ error: "Invalid branch ID" }, { status: 400 })
     }
 
-    const { data: branch, error } = await supabaseAdmin
+    const supabase = await supabaseServer()
+
+    const { data: branch, error } = await supabase
       .from('shop_branches')
       .select(`
         *,

@@ -1,6 +1,6 @@
 // app/api/admin/users/[id]/route.ts
 import { NextResponse } from 'next/server'
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { supabaseServer } from '@/lib/supabaseServer'
 import { verifyAdminAccess } from '@/lib/auth-utils'
 
 export async function DELETE(
@@ -41,8 +41,10 @@ export async function DELETE(
       );
     }
 
+    const supabase = await supabaseServer()
+
     // 🔒 STEP 4: Verify target user exists and check permissions
-    const { data: targetUserRoles, error: targetUserError } = await supabaseAdmin
+    const { data: targetUserRoles, error: targetUserError } = await supabase
       .from("user_roles")
       .select(`
         user_id,
@@ -77,7 +79,7 @@ export async function DELETE(
     }).filter(Boolean);
     
     // Get current admin's roles to check permissions
-    const { data: adminRoles, error: adminRolesError } = await supabaseAdmin
+    const { data: adminRoles, error: adminRolesError } = await supabase
       .from("user_roles")
       .select(`
         user_id,
@@ -117,10 +119,10 @@ export async function DELETE(
       );
     }
 
-    // 🔒 STEP 5: Perform deletion with proper cleanup order
+    // 🔒 STEP 5: Revoke all shop and application access with proper cleanup order
 
     // 1. Remove shop ownership
-    const { error: shopUpdateError } = await supabaseAdmin
+    const { error: shopUpdateError } = await supabase
       .from('shops')
       .update({ owner_id: null })
       .eq('owner_id', id);
@@ -130,7 +132,7 @@ export async function DELETE(
     }
 
     // 2. Delete shop assignments
-    const { error: assignmentsError } = await supabaseAdmin
+    const { error: assignmentsError } = await supabase
       .from('shop_user_assignments')
       .delete()
       .eq('user_id', id);
@@ -142,61 +144,43 @@ export async function DELETE(
     // 3. Delete from related tables to avoid foreign key constraints
     const cleanupOperations = [
       // Delete user's orders
-      supabaseAdmin.from('orders').delete().eq('customer_id', id),
+      supabase.from('orders').delete().eq('customer_id', id),
       // Delete user's order history
-      supabaseAdmin.from('order_history').delete().eq('customer_id', id),
+      supabase.from('order_history').delete().eq('customer_id', id),
       // Delete user's notifications
-      supabaseAdmin.from('notifications').delete().eq('user_id', id),
+      supabase.from('notifications').delete().eq('user_id', id),
       // Delete user's push tokens
-      supabaseAdmin.from('user_push_tokens').delete().eq('user_id', id),
+      supabase.from('user_push_tokens').delete().eq('user_id', id),
       // Delete user's deliveries (as driver)
-      supabaseAdmin.from('deliveries').delete().eq('driver_id', id),
+      supabase.from('deliveries').delete().eq('driver_id', id),
     ];
 
     // Execute all cleanup operations
     await Promise.allSettled(cleanupOperations);
 
     // 4. Delete user roles
-    const { error: rolesError } = await supabaseAdmin
+    const { error: rolesError } = await supabase
       .from('user_roles')
       .delete()
       .eq('user_id', id);
 
     if (rolesError) {
-      // Continue with deletion
+      // Continue with revocation
     }
 
     // 5. Delete user profile
-    const { error: profileError } = await supabaseAdmin
+    const { error: profileError } = await supabase
       .from('users')
       .delete()
       .eq('id', id);
 
     if (profileError) {
-      // Continue to auth deletion
+      // Continue to audit log
     }
 
-    // 6. Delete auth user (most important step)
-    const { error: authDeleteError } = await supabaseAdmin.auth.admin.deleteUser(id);
-
-    if (authDeleteError) {
-      // Check if it's a "not found" error
-      if (authDeleteError.message.includes('not found') || authDeleteError.status === 404) {
-        return NextResponse.json({ 
-          success: true,
-          message: "User data cleaned up (auth user not found)"
-        });
-      }
-      
-      return NextResponse.json(
-        { error: "Failed to delete user account" },
-        { status: 500 }
-      );
-    }
-
-    // 🔒 STEP 6: Audit log the deletion
+    // 🔒 STEP 6: Audit log the access revocation
     try {
-      await supabaseAdmin
+      await supabase
         .from('admin_audit_logs')
         .insert({
           admin_id: authResult.userId,
@@ -204,18 +188,19 @@ export async function DELETE(
           target_user_id: id,
           target_roles: targetUserRoleNames,
           admin_roles: adminRoleNames,
-          description: `Admin deleted user with roles: ${targetUserRoleNames.join(', ')}`,
+          description: `Admin revoked access for user with roles: ${targetUserRoleNames.join(', ')}`,
           ip_address: request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown',
           user_agent: request.headers.get('user-agent') || 'unknown',
           created_at: new Date().toISOString()
         });
     } catch {
-      // Don't fail the deletion if audit logging fails
+      // Don't fail the request if audit logging fails
     }
 
     return NextResponse.json({ 
       success: true,
-      message: "User successfully deleted from all systems"
+      accessRevoked: true,
+      message: 'User shop and application access has been revoked'
     });
 
   } catch {

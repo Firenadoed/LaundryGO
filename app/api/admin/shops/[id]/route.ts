@@ -1,5 +1,5 @@
 // app/api/admin/shops/[id]/route.ts
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { supabaseServer } from '@/lib/supabaseServer'
 import { verifyAdminAccess } from '@/lib/auth-utils' // Import from your existing utils
 import { NextResponse } from 'next/server'
 
@@ -38,8 +38,10 @@ export async function PUT(
       return NextResponse.json({ error: "Description too long" }, { status: 400 })
     }
 
+    const supabase = await supabaseServer()
+
     // Check if shop exists
-    const { data: existingShop, error: checkError } = await supabaseAdmin
+    const { data: existingShop, error: checkError } = await supabase
       .from('shops')
       .select('id')
       .eq('id', id)
@@ -50,7 +52,7 @@ export async function PUT(
     }
 
     // Check for duplicate shop names (excluding current shop)
-    const { data: duplicateShop, error: duplicateError } = await supabaseAdmin
+    const { data: duplicateShop, error: duplicateError } = await supabase
       .from('shops')
       .select('id')
       .eq('name', name.trim())
@@ -65,7 +67,7 @@ export async function PUT(
       return NextResponse.json({ error: "Shop name already exists" }, { status: 400 })
     }
 
-    const { data: shop, error } = await supabaseAdmin
+    const { data: shop, error } = await supabase
       .from('shops')
       .update({ 
         name: name.trim(), 
@@ -85,7 +87,7 @@ export async function PUT(
 
     // 🔒 Audit log the update
     try {
-      await supabaseAdmin
+      await supabase
         .from('admin_audit_logs')
         .insert({
           admin_id: authResult.userId,
@@ -124,8 +126,10 @@ export async function DELETE(
       return NextResponse.json({ error: "Invalid shop ID" }, { status: 400 })
     }
 
+    const supabase = await supabaseServer()
+
     // Check if shop exists first
-    const { data: shop, error: shopCheckError } = await supabaseAdmin
+    const { data: shop, error: shopCheckError } = await supabase
       .from('shops')
       .select('id, name')
       .eq('id', id)
@@ -146,7 +150,7 @@ export async function DELETE(
 
     try {
       // 1. Delete order history related to this shop
-      const { error: orderHistoryError } = await supabaseAdmin
+      const { error: orderHistoryError } = await supabase
         .from('order_history')
         .delete()
         .eq('shop_id', id)
@@ -161,7 +165,7 @@ export async function DELETE(
 
     // Final shop deletion
     try {
-      const { error: finalDeleteError } = await supabaseAdmin
+      const { error: finalDeleteError } = await supabase
         .from('shops')
         .delete()
         .eq('id', id)
@@ -175,7 +179,7 @@ export async function DELETE(
 
     // 🔒 Audit log the deletion (CRITICAL)
     try {
-      await supabaseAdmin
+      await supabase
         .from('admin_audit_logs')
         .insert({
           admin_id: authResult.userId,

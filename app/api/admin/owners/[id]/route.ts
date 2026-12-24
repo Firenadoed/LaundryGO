@@ -1,5 +1,5 @@
 // app/api/admin/owners/[id]/route.ts
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { supabaseServer } from '@/lib/supabaseServer'
 import { verifyAdminAccess } from '@/lib/auth-utils'
 import { NextResponse } from 'next/server'
 
@@ -46,9 +46,11 @@ export async function PUT(
       return NextResponse.json({ error: "Full name too long" }, { status: 400 })
     }
 
+    const supabase = await supabaseServer()
+
     // 🔒 Verify target user exists and is an owner
     
-    const { data: targetUserRoles, error: rolesError } = await supabaseAdmin
+    const { data: targetUserRoles, error: rolesError } = await supabase
       .from("user_roles")
       .select(`
         user_id,
@@ -75,40 +77,29 @@ export async function PUT(
       return NextResponse.json({ error: "User is not an owner" }, { status: 404 })
     }
 
-    // 🔒 Check for duplicate email (excluding current user)
+    // Get current user data for email check and audit logging
     
-    const { data: duplicateUser, error: emailCheckError } = await supabaseAdmin
-      .from('users')
-      .select('id')
-      .eq('email', email.trim())
-      .neq('id', id)
-      .maybeSingle()
-
-    if (emailCheckError) {
-      console.error('Email check error:', emailCheckError);
-      return NextResponse.json({ error: "Failed to validate email" }, { status: 500 })
-    }
-
-    if (duplicateUser) {
-      return NextResponse.json({ error: "Email already registered" }, { status: 400 })
-    }
-
-    // Get current user data for audit logging
-    
-    const { data: currentUser, error: getUserError } = await supabaseAdmin
+    const { data: currentUser, error: getUserError } = await supabase
       .from('users')
       .select('full_name, email')
       .eq('id', id)
       .single()
 
-    if (getUserError) {
+    if (getUserError || !currentUser) {
       console.error('Get user error:', getUserError);
       return NextResponse.json({ error: "User not found" }, { status: 404 })
     }
 
+    if (email.trim().toLowerCase() !== (currentUser.email || '').trim().toLowerCase()) {
+      return NextResponse.json(
+        { error: 'Owner login email cannot be changed by an admin. The owner must update their email from account settings.' },
+        { status: 400 }
+      )
+    }
+
     // Get current shop assignment for comparison
     
-    const { data: currentAssignment, error: assignmentError } = await supabaseAdmin
+    const { data: currentAssignment, error: assignmentError } = await supabase
       .from('shop_user_assignments')
       .select('id, shop_id')
       .eq('user_id', id)
@@ -121,32 +112,12 @@ export async function PUT(
 
     const currentShopId = currentAssignment?.shop_id || null;
 
-    // Update the user in auth
-    
-    const { data: authUpdate, error: authError } = await supabaseAdmin.auth.admin.updateUserById(
-      id,
-      { 
-        email: email.trim(),
-        user_metadata: { 
-          full_name: full_name.trim()
-        }
-      }
-    );
-
-    if (authError) {
-      console.error('Auth update error:', authError);
-      return NextResponse.json({ 
-        error: "Failed to update user account: " + authError.message 
-      }, { status: 500 })
-    }
-
     // Update the public.users table
     
-    const { error: usersTableError } = await supabaseAdmin
+    const { error: usersTableError } = await supabase
       .from('users')
       .update({ 
         full_name: full_name.trim(),
-        email: email.trim(),
         updated_at: new Date().toISOString()
       })
       .eq('id', id);
@@ -165,7 +136,7 @@ export async function PUT(
     if (shop_id) {
 
       // Validate new shop exists
-      const { data: newShop, error: shopError } = await supabaseAdmin
+      const { data: newShop, error: shopError } = await supabase
         .from('shops')
         .select('id, name, owner_id')
         .eq('id', shop_id)
@@ -191,7 +162,7 @@ export async function PUT(
 
       if (currentAssignment?.id) {
         // Update existing assignment
-        const { error } = await supabaseAdmin
+        const { error } = await supabase
           .from('shop_user_assignments')
           .update(assignmentData)
           .eq('id', currentAssignment.id)
@@ -200,7 +171,7 @@ export async function PUT(
         
       } else {
         // Insert new assignment
-        const { error } = await supabaseAdmin
+        const { error } = await supabase
           .from('shop_user_assignments')
           .insert(assignmentData)
 
@@ -218,7 +189,7 @@ export async function PUT(
       // Clear previous shop ownership if changing shops
       if (currentShopId && currentShopId !== shop_id) {
         
-        const { error: clearOwnerError } = await supabaseAdmin
+        const { error: clearOwnerError } = await supabase
           .from('shops')
           .update({ owner_id: null })
           .eq('id', currentShopId)
@@ -231,7 +202,7 @@ export async function PUT(
 
       // Update new shop ownership
       
-      const { error: shopOwnerError } = await supabaseAdmin
+      const { error: shopOwnerError } = await supabase
         .from('shops')
         .update({ owner_id: id })
         .eq('id', shop_id)
@@ -249,7 +220,7 @@ export async function PUT(
       // If no shop_id provided but user currently has a shop, remove the assignment
 
       // Delete the shop_user_assignment
-      const { error: deleteAssignmentError } = await supabaseAdmin
+      const { error: deleteAssignmentError } = await supabase
         .from('shop_user_assignments')
         .delete()
         .eq('user_id', id)
@@ -261,7 +232,7 @@ export async function PUT(
       }
 
       // Clear shop ownership
-      const { error: clearOwnerError } = await supabaseAdmin
+      const { error: clearOwnerError } = await supabase
         .from('shops')
         .update({ owner_id: null })
         .eq('owner_id', id)
@@ -281,7 +252,7 @@ export async function PUT(
       // Get current shop name for audit log
       let currentShopName = null;
       if (currentShopId) {
-        const { data: currentShop } = await supabaseAdmin
+        const { data: currentShop } = await supabase
           .from('shops')
           .select('name')
           .eq('id', currentShopId)
@@ -289,14 +260,14 @@ export async function PUT(
         currentShopName = currentShop?.name || null;
       }
 
-      await supabaseAdmin
+      await supabase
         .from('admin_audit_logs')
         .insert({
           admin_id: authResult.userId,
           action: 'owner_update',
           target_user_id: id,
           target_shop_id: updatedShopId,
-          description: `Updated owner ${currentUser.full_name} (${currentUser.email}) to ${full_name.trim()} (${email.trim()})${shop_id ? ` and reassigned shop to ${newShopName}` : currentShopId ? ' and removed shop assignment' : ''}`,
+          description: `Updated owner ${currentUser.full_name} (${currentUser.email}) to ${full_name.trim()} (${currentUser.email})${shop_id ? ` and reassigned shop to ${newShopName}` : currentShopId ? ' and removed shop assignment' : ''}`,
           old_values: {
             full_name: currentUser.full_name,
             email: currentUser.email,
@@ -305,7 +276,7 @@ export async function PUT(
           },
           new_values: {
             full_name: full_name.trim(),
-            email: email.trim(),
+            email: currentUser.email,
             shop_id: updatedShopId,
             shop_name: newShopName
           },
@@ -322,9 +293,9 @@ export async function PUT(
     return NextResponse.json({ 
       success: true, 
       owner: {
-        id: authUpdate.user.id,
+        id,
         full_name: full_name.trim(),
-        email: authUpdate.user.email,
+        email: currentUser.email,
         shop_id: updatedShopId
       }
     });

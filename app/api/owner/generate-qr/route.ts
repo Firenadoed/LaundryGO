@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import QRCode from 'qrcode';
 import { supabaseServer } from '@/lib/supabaseServer';
-import { supabaseAdmin } from '@/lib/supabaseAdmin';
 
 // Define TypeScript interfaces
 
@@ -10,9 +9,9 @@ export async function POST(request: NextRequest) {
   try {
 
     // Use the same server client pattern as your auth API
-    const supabaseAuth = await supabaseServer();
+    const supabase = await supabaseServer();
     
-    const { data: { user }, error: userError } = await supabaseAuth.auth.getUser();
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
 
     if (userError || !user) {
       
@@ -28,7 +27,7 @@ export async function POST(request: NextRequest) {
 
     // STEP 1: First get the branch and its shop_id
     
-    const { data: branch, error: branchError } = await supabaseAdmin
+    const { data: branch, error: branchError } = await supabase
       .from('shop_branches')
       .select('id, shop_id, name')
       .eq('id', branch_id)
@@ -41,7 +40,7 @@ export async function POST(request: NextRequest) {
 
     // STEP 2: Check if user is owner of the shop (not necessarily assigned to the specific branch)
     
-    const { data: shopAssignment, error: shopError } = await supabaseAdmin
+    const { data: shopAssignment, error: shopError } = await supabase
       .from('shop_user_assignments')
       .select(`
         role_in_shop,
@@ -84,9 +83,9 @@ export async function POST(request: NextRequest) {
       }
     });
 
-    // Store QR code in database or update branch with QR info using admin client
+    // Store QR code in database or update branch with QR info
     
-    const { error: updateError } = await supabaseAdmin
+    const { error: updateError } = await supabase
       .from('shop_branches')
       .update({ 
         qr_code_data: qrData,

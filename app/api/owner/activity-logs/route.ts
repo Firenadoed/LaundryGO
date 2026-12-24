@@ -1,5 +1,4 @@
 // app/api/owner/activity-logs/route.ts
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { supabaseServer } from '@/lib/supabaseServer'
 import { NextResponse } from 'next/server'
 
@@ -12,8 +11,8 @@ export async function GET(request: Request) {
     
 
     // 1. Check session (same as dashboard)
-    const supabaseAuth = await supabaseServer()
-    const { data: { user } } = await supabaseAuth.auth.getUser()
+    const supabase = await supabaseServer()
+    const { data: { user } } = await supabase.auth.getUser()
 
     if (!user) {
       return NextResponse.json({ 
@@ -25,7 +24,7 @@ export async function GET(request: Request) {
     
 
     // 2. Verify owner role (same as dashboard)
-    const { data: roleData } = await supabaseAdmin
+    const { data: roleData } = await supabase
       .from("user_roles")
       .select(`
         user_id,
@@ -42,7 +41,7 @@ export async function GET(request: Request) {
     }
 
     // 3. Get owner's shop (same as dashboard)
-    const { data: shop, error: shopError } = await supabaseAdmin
+    const { data: shop, error: shopError } = await supabase
       .from('shops')
       .select('id, name')
       .eq('owner_id', user.id)
@@ -63,7 +62,7 @@ export async function GET(request: Request) {
     
     if (branchId) {
       // Single branch mode - verify it belongs to owner's shop
-      const { data: branch, error: branchError } = await supabaseAdmin
+      const { data: branch, error: branchError } = await supabase
         .from('shop_branches')
         .select('id, shop_id')
         .eq('id', branchId)
@@ -87,7 +86,7 @@ export async function GET(request: Request) {
       branchIds = [branchId]
     } else {
       // All branches mode
-      const { data: branches, error: branchesError } = await supabaseAdmin
+      const { data: branches, error: branchesError } = await supabase
         .from('shop_branches')
         .select('id')
         .eq('shop_id', shop.id)
@@ -106,7 +105,7 @@ export async function GET(request: Request) {
     }
 
     // 5. Query activity logs
-    let query = supabaseAdmin
+    let query = supabase
       .from('activity_logs')
       .select('*')
       .eq('shop_id', shop.id)
@@ -138,7 +137,7 @@ export async function GET(request: Request) {
     // 6. If no logs, check if table has any data at all
     if (!logs || logs.length === 0) {
       // Check if table exists and has any data
-      const { count } = await supabaseAdmin
+      const { count } = await supabase
         .from('activity_logs')
         .select('*', { count: 'exact', head: true })
         .limit(1)

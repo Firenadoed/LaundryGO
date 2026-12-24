@@ -1,6 +1,6 @@
 // app/api/owner/reports/count/route.ts
 import { NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { supabaseServer } from '@/lib/supabaseServer'
 import { verifyOwnerAccess } from '@/lib/owner-auth'
 
 export async function GET() {
@@ -10,8 +10,10 @@ export async function GET() {
       return NextResponse.json({ error: auth.error }, { status: auth.status || 401 })
     }
 
+    const supabase = await supabaseServer()
+
     // Count pending reports for this owner's shop
-    const { count, error } = await supabaseAdmin
+    const { count, error } = await supabase
       .from('issue_reports')
       .select('*', { count: 'exact', head: true })
       .eq('shop_id', auth.shopId)

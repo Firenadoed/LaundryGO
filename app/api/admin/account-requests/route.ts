@@ -1,6 +1,8 @@
 // app/api/admin/account-requests/route.ts
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { supabaseServer } from '@/lib/supabaseServer'
+import { supabaseAnon } from '@/lib/supabaseAnon'
 import { verifyAdminAccess } from '@/lib/auth-utils'
+import { rateLimit } from '@/lib/rate-limit'
 import { NextResponse } from 'next/server'
 
 // GET /api/admin/account-requests - Get all account requests (Admin only)
@@ -21,7 +23,9 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Invalid status parameter" }, { status: 400 })
     }
 
-    let query = supabaseAdmin
+    const supabase = await supabaseServer()
+
+    let query = supabase
       .from('account_requests')
       .select(`
         id,
@@ -51,7 +55,7 @@ export async function GET(request: Request) {
 
     // 🔒 Audit log the access
     try {
-      await supabaseAdmin
+      await supabase
         .from('admin_audit_logs')
         .insert({
           admin_id: authResult.userId,
@@ -74,9 +78,17 @@ export async function GET(request: Request) {
   }
 }
 
-// POST /api/admin/account-requests - Create new account request (Public - no auth required)
+// POST /api/admin/account-requests - Create new account request (Public - rate limited via RPC)
 export async function POST(request: Request) {
   try {
+    const { success } = await rateLimit(request, { limit: 5, windowMs: 60 * 1000 })
+    if (!success) {
+      return NextResponse.json(
+        { error: 'Too many requests. Please try again later.' },
+        { status: 429 }
+      )
+    }
+
     // 🔒 Safe JSON parsing
     let requestBody;
     try {
@@ -133,46 +145,31 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid coordinate values" }, { status: 400 })
     }
 
-    // 🔒 Check for duplicate pending requests with same email or shop name
-    const { data: existingRequest, error: duplicateError } = await supabaseAdmin
-      .from('account_requests')
-      .select('id')
-      .or(`email.eq.${email.trim()},shop_name.eq.${shop_name.trim()}`)
-      .eq('status', 'pending')
-      .maybeSingle()
-
-    if (duplicateError) {
-      console.error('Duplicate check error:', duplicateError)
-      return NextResponse.json({ error: "Failed to validate request" }, { status: 500 })
-    }
-
-    if (existingRequest) {
-      return NextResponse.json({ error: "A pending request with this email or shop name already exists" }, { status: 400 })
-    }
-
-    // Create the account request
-    const { data: accountRequest, error } = await supabaseAdmin
-      .from('account_requests')
-      .insert([{ 
-        name: name.trim(),
-        email: email.trim(),
-        contact: contact.trim(),
-        shop_name: shop_name.trim(),
-        shop_address: shop_address.trim(),
-        latitude,
-        longitude,
-        location_address: location_address?.trim(),
-        status: 'pending'
-      }])
-      .select()
-      .single()
+    const { data: rpcResult, error } = await supabaseAnon().rpc('submit_account_request', {
+      p_name: name.trim(),
+      p_email: email.trim().toLowerCase(),
+      p_contact: contact.trim(),
+      p_shop_name: shop_name.trim(),
+      p_shop_address: shop_address.trim(),
+      p_latitude: latitude,
+      p_longitude: longitude,
+      p_location_address: location_address?.trim() || null,
+    })
 
     if (error) {
       console.error('Database error:', error)
       return NextResponse.json({ error: "Failed to create account request" }, { status: 500 })
     }
 
-    return NextResponse.json({ accountRequest }, { status: 201 })
+    if (rpcResult?.status === 'duplicate_shop') {
+      return NextResponse.json(
+        { error: "Unable to submit request with the provided shop name" },
+        { status: 409 }
+      )
+    }
+
+    // Generic 201 for both 'created' and 'duplicate_email' to prevent email enumeration
+    return NextResponse.json({ success: true, message: "Account request submitted successfully" }, { status: 201 })
 
   } catch (error) {
     console.error('Unexpected error in account request creation:', error)

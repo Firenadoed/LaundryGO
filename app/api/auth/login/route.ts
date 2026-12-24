@@ -1,6 +1,5 @@
 // app/api/auth/login/route.ts
 import { supabaseServer } from '@/lib/supabaseServer'
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { NextResponse } from 'next/server'
 import { logActivity } from '@/lib/activity-logger'
 import { rateLimit } from '@/lib/rate-limit'
@@ -58,8 +57,8 @@ export async function POST(request: Request) {
     
     if (!authData.user) throw new Error("No user found")
 
-    // 3. Query roles using ADMIN client (bypasses RLS) with CORRECT typing
-    const { data: roleData, error: roleError } = await supabaseAdmin
+    // 3. Query roles using authenticated server client with CORRECT typing
+    const { data: roleData, error: roleError } = await supabaseAuth
       .from("user_roles")
       .select(`
         user_id,
@@ -101,7 +100,7 @@ export async function POST(request: Request) {
     }
 
     // 4. Get user details for logging
-    const { data: userDetails } = await supabaseAdmin
+    const { data: userDetails } = await supabaseAuth
       .from('users')
       .select('full_name, phone')
       .eq('id', authData.user.id)
@@ -126,7 +125,7 @@ export async function POST(request: Request) {
     
     if (['employee', 'driver', 'owner'].includes(actorType)) {
       // Get shop assignment for non-customer roles
-      const { data: assignment } = await supabaseAdmin
+      const { data: assignment } = await supabaseAuth
         .from('shop_user_assignments')
         .select('shop_id, branch_id')
         .eq('user_id', authData.user.id)

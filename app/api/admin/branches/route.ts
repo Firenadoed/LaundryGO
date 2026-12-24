@@ -1,5 +1,5 @@
 // app/api/admin/branches/route.ts
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { supabaseServer } from '@/lib/supabaseServer'
 import { verifyAdminAccess } from '@/lib/auth-utils'
 import { NextResponse } from 'next/server'
 
@@ -65,9 +65,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid coordinate values" }, { status: 400 })
     }
 
+    const supabase = await supabaseServer()
+
     // 🔒 Verify shop exists
     
-    const { data: shop, error: shopError } = await supabaseAdmin
+    const { data: shop, error: shopError } = await supabase
       .from('shops')
       .select('id, name')
       .eq('id', shop_id)
@@ -80,7 +82,7 @@ export async function POST(request: Request) {
 
     // 🔒 Check for duplicate branch names in same shop
     
-    const { data: existingBranch, error: duplicateError } = await supabaseAdmin
+    const { data: existingBranch, error: duplicateError } = await supabase
       .from('shop_branches')
       .select('id')
       .eq('shop_id', shop_id)
@@ -98,7 +100,7 @@ export async function POST(request: Request) {
 
     // Create the branch
     
-    const { data: branch, error } = await supabaseAdmin
+    const { data: branch, error } = await supabase
       .from('shop_branches')
       .insert([{ 
         shop_id, 
@@ -121,7 +123,7 @@ export async function POST(request: Request) {
     // 🔒 Audit log the branch creation
     try {
       
-      await supabaseAdmin
+      await supabase
         .from('admin_audit_logs')
         .insert({
           admin_id: authResult.userId,
@@ -175,7 +177,9 @@ export async function GET(request: Request) {
     const from = (page - 1) * limit
     const to = from + limit - 1
 
-    let query = supabaseAdmin
+    const supabase = await supabaseServer()
+
+    let query = supabase
       .from('shop_branches')
       .select(`
         *,

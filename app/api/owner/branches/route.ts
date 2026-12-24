@@ -1,15 +1,16 @@
 // app/api/owner/branches/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 import { requireOwner} from '@/lib/owner-auth'
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { supabaseServer } from '@/lib/supabaseServer'
 
 export async function GET() {
   try {
     // Verify owner access and get their shop ID
     const { shopId } = await requireOwner()
+    const supabase = await supabaseServer()
 
     // Fetch branches only for this owner's shop
-    const { data: branches, error } = await supabaseAdmin
+    const { data: branches, error } = await supabase
       .from('shop_branches')
       .select('*')
       .eq('shop_id', shopId)
@@ -40,6 +41,7 @@ export async function POST(request: NextRequest) {
   try {
     // Verify owner access and get their shop ID
     const { shopId } = await requireOwner()
+    const supabase = await supabaseServer()
 
     const { name, address, latitude, longitude } = await request.json()
 
@@ -51,7 +53,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Create the branch under the owner's shop
-    const { data: branch, error: branchError } = await supabaseAdmin
+    const { data: branch, error: branchError } = await supabase
       .from('shop_branches')
       .insert([
         {
@@ -75,7 +77,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Enable default methods for the new branch
-    const { data: methods } = await supabaseAdmin
+    const { data: methods } = await supabase
       .from('shop_methods')
       .select('id')
 
@@ -86,13 +88,13 @@ export async function POST(request: NextRequest) {
         is_enabled: true
       }))
 
-      await supabaseAdmin
+      await supabase
         .from('branch_methods')
         .insert(methodAssignments)
     }
 
     // Enable default service options
-    const { data: options } = await supabaseAdmin
+    const { data: options } = await supabase
       .from('service_options')
       .select('id')
 
@@ -103,7 +105,7 @@ export async function POST(request: NextRequest) {
         is_enabled: true
       }))
 
-      await supabaseAdmin
+      await supabase
         .from('branch_service_options')
         .insert(optionAssignments)
     }
@@ -117,7 +119,7 @@ export async function POST(request: NextRequest) {
       is_closed: dayOfWeek === 0 // Closed on Sunday by default
     }))
 
-    await supabaseAdmin
+    await supabase
       .from('branch_operating_hours')
       .insert(operatingHours)
 
@@ -139,6 +141,7 @@ export async function POST(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     const { shopId } = await requireOwner()
+    const supabase = await supabaseServer()
     const { id, name, address, latitude, longitude, is_active } = await request.json()
 
     if (!id) {
@@ -149,7 +152,7 @@ export async function PUT(request: NextRequest) {
     }
 
     // Verify the branch belongs to owner's shop
-    const { data: branchCheck, error: checkError } = await supabaseAdmin
+    const { data: branchCheck, error: checkError } = await supabase
       .from('shop_branches')
       .select('id')
       .eq('id', id)
@@ -171,7 +174,7 @@ export async function PUT(request: NextRequest) {
     if (longitude !== undefined) updateData.longitude = longitude
     if (is_active !== undefined) updateData.is_active = is_active
 
-    const { data: branch, error: branchError } = await supabaseAdmin
+    const { data: branch, error: branchError } = await supabase
       .from('shop_branches')
       .update(updateData)
       .eq('id', id)
@@ -204,6 +207,7 @@ export async function PUT(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   try {
     const { shopId } = await requireOwner()
+    const supabase = await supabaseServer()
     const { searchParams } = new URL(request.url)
     const branchId = searchParams.get('id')
 
@@ -215,7 +219,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Verify the branch belongs to owner's shop
-    const { data: branchCheck, error: checkError } = await supabaseAdmin
+    const { data: branchCheck, error: checkError } = await supabase
       .from('shop_branches')
       .select('id')
       .eq('id', branchId)
@@ -230,7 +234,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Check if there are any orders associated with this branch
-    const { data: orders, error: ordersError } = await supabaseAdmin
+    const { data: orders, error: ordersError } = await supabase
       .from('orders')
       .select('id')
       .eq('branch_id', branchId)
@@ -252,7 +256,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Delete the branch
-    const { error: deleteError } = await supabaseAdmin
+    const { error: deleteError } = await supabase
       .from('shop_branches')
       .delete()
       .eq('id', branchId)

@@ -1,12 +1,11 @@
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { supabaseServer } from '@/lib/supabaseServer'
 import { NextResponse } from 'next/server'
 
 export async function POST(request: Request) {
   try {
 
-    const supabaseAuth = await supabaseServer()
-    const { data: { user }, error: authError } = await supabaseAuth.auth.getUser()
+    const supabase = await supabaseServer()
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
 
     if (authError || !user) {
       console.error('❌ Auth error:', authError)
@@ -21,7 +20,7 @@ export async function POST(request: Request) {
     }
 
     // Get the user's shop (with current logo URL)
-    const { data: shop, error: shopError } = await supabaseAdmin
+    const { data: shop, error: shopError } = await supabase
       .from('shops')
       .select('id, name, logo_url')
       .eq('owner_id', user.id)
@@ -79,7 +78,7 @@ export async function POST(request: Request) {
         const currentLogoPath = shop.logo_url.split('/').pop()
         if (currentLogoPath) {
           
-          const { error: deleteError } = await supabaseAdmin.storage
+          const { error: deleteError } = await supabase.storage
             .from('shop-logos')
             .remove([`${shop.id}/${currentLogoPath}`])
           
@@ -115,7 +114,7 @@ export async function POST(request: Request) {
     const fileBuffer = await file.arrayBuffer()
 
     // Upload to Supabase Storage
-    const { error: uploadError } = await supabaseAdmin.storage
+    const { error: uploadError } = await supabase.storage
       .from('shop-logos')
       .upload(fileName, fileBuffer, {
         contentType: file.type,
@@ -130,12 +129,12 @@ export async function POST(request: Request) {
     }
 
     // Get public URL
-    const { data: { publicUrl } } = supabaseAdmin.storage
+    const { data: { publicUrl } } = supabase.storage
       .from('shop-logos')
       .getPublicUrl(fileName)
 
     // Update shop with new logo URL
-    const { error: updateError } = await supabaseAdmin
+    const { error: updateError } = await supabase
       .from('shops')
       .update({ 
         logo_url: publicUrl,
@@ -148,7 +147,7 @@ export async function POST(request: Request) {
       
       // Clean up: delete the newly uploaded file since update failed
       try {
-        await supabaseAdmin.storage
+        await supabase.storage
           .from('shop-logos')
           .remove([fileName])
         

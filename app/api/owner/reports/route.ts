@@ -1,6 +1,6 @@
 // app/api/owner/reports/route.ts
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { supabaseServer } from '@/lib/supabaseServer'
 import { verifyOwnerAccess } from '@/lib/owner-auth'
 
 export async function GET(request: NextRequest) {
@@ -17,8 +17,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Branch ID required' }, { status: 400 })
     }
 
+    const supabase = await supabaseServer()
+
     // Get all reports for this shop - ONLY columns that exist in your table
-    const { data: reports, error } = await supabaseAdmin
+    const { data: reports, error } = await supabase
       .from('issue_reports')
       .select(`
         id,
@@ -44,7 +46,7 @@ export async function GET(request: NextRequest) {
 
     // Audit log
     try {
-      await supabaseAdmin
+      await supabase
         .from('admin_audit_logs')
         .insert({
           admin_id: auth.userId,
@@ -79,8 +81,10 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: 'Report ID and status required' }, { status: 400 })
     }
 
+    const supabase = await supabaseServer()
+
     // First verify the report belongs to this owner's shop
-    const { data: reportCheck, error: checkError } = await supabaseAdmin
+    const { data: reportCheck, error: checkError } = await supabase
       .from('issue_reports')
       .select('shop_id')
       .eq('id', reportId)
@@ -95,7 +99,7 @@ export async function PUT(request: NextRequest) {
     }
 
     // Update report status
-    const { error } = await supabaseAdmin
+    const { error } = await supabase
       .from('issue_reports')
       .update({ 
         status, 
@@ -109,7 +113,7 @@ export async function PUT(request: NextRequest) {
 
     // Audit log
     try {
-      await supabaseAdmin
+      await supabase
         .from('admin_audit_logs')
         .insert({
           admin_id: auth.userId,

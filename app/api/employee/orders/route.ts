@@ -1,6 +1,5 @@
 // app/api/employee/orders/route.ts
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { supabaseServer } from '@/lib/supabaseServer'
 import { logActivity } from '@/lib/activity-logger'
 
@@ -19,8 +18,10 @@ async function createOrderNotification(notificationData: {
 
     
 
+    const supabase = await supabaseServer();
+
     // 1. Save to database
-    const { error } = await supabaseAdmin
+    const { error } = await supabase
       .from('notifications')
       .insert({
         user_id: notificationData.userId,
@@ -60,8 +61,10 @@ async function sendPushNotificationToUser(userId: string, notification: {
   try {
     
     
+    const supabase = await supabaseServer();
+
     // 1. Get user's push tokens from database
-    const { data: pushTokens, error } = await supabaseAdmin
+    const { data: pushTokens, error } = await supabase
       .from('user_push_tokens')
       .select('expo_push_token')
       .eq('user_id', userId)
@@ -130,8 +133,8 @@ export async function GET(request: NextRequest) {
   try {
     
     
-    const supabaseAuth = await supabaseServer()
-    const { data: { user }, error: userError } = await supabaseAuth.auth.getUser()
+    const supabase = await supabaseServer()
+    const { data: { user }, error: userError } = await supabase.auth.getUser()
     
     if (userError || !user) {
       
@@ -151,7 +154,7 @@ export async function GET(request: NextRequest) {
 
     // Verify employee assignment
     
-    const { data: assignment, error: assignmentError } = await supabaseAdmin
+    const { data: assignment, error: assignmentError } = await supabase
       .from('shop_user_assignments')
       .select('id, shop_id, user_id')
       .eq('user_id', user.id)
@@ -170,7 +173,7 @@ export async function GET(request: NextRequest) {
 
     // 🔄 UPDATED: Get ALL orders with their order_items for proper three-type handling
     
-    const { data: allOrders, error: ordersError } = await supabaseAdmin
+    const { data: allOrders, error: ordersError } = await supabase
       .from('orders')
       .select(`
         *,
@@ -225,7 +228,7 @@ export async function GET(request: NextRequest) {
 
     // 2. WORK QUEUE: Get active order_items with order data
     
-    const { data: activeOrderItems} = await supabaseAdmin
+    const { data: activeOrderItems} = await supabase
       .from('order_items')
       .select(`
         *,
@@ -249,7 +252,7 @@ export async function GET(request: NextRequest) {
 
     // 3. COMPLETED: Get from order_history table
     
-    const { data: completedOrders} = await supabaseAdmin
+    const { data: completedOrders} = await supabase
       .from('order_history')
       .select('*')
       .eq('branch_id', branchId)
@@ -404,8 +407,8 @@ export async function POST(request: NextRequest) {
   try {
     
     
-    const supabaseAuth = await supabaseServer()
-    const { data: { user }, error: userError } = await supabaseAuth.auth.getUser()
+    const supabase = await supabaseServer()
+    const { data: { user }, error: userError } = await supabase.auth.getUser()
     
     if (userError || !user) {
       return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
@@ -427,7 +430,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Get employee name for logging
-    const { data: employeeData } = await supabaseAdmin
+    const { data: employeeData } = await supabase
       .from('users')
       .select('full_name')
       .eq('id', user.id)
@@ -436,7 +439,7 @@ export async function POST(request: NextRequest) {
     const employeeName = employeeData?.full_name || user.email || 'Employee';
 
     // Get order method and check if pickup order already has order_items
-    const { data: order, error: orderError } = await supabaseAdmin
+    const { data: order, error: orderError } = await supabase
       .from('orders')
       .select(`
         *,
@@ -461,7 +464,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Verify employee is actively assigned to this order's branch
-    const { data: assignment, error: assignmentError } = await supabaseAdmin
+    const { data: assignment, error: assignmentError } = await supabase
       .from('shop_user_assignments')
       .select('id, shop_id, user_id')
       .eq('user_id', user.id)
@@ -477,7 +480,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Fetch authoritative service price server-side scoped to the order's branch
-    const { data: service, error: serviceError } = await supabaseAdmin
+    const { data: service, error: serviceError } = await supabase
       .from('shop_services')
       .select('id, price_per_kg')
       .eq('id', serviceId)
@@ -521,7 +524,7 @@ export async function POST(request: NextRequest) {
       }
 
       // Update existing order_item with weight and move to in_progress
-      const { data: orderItem, error: updateError } = await supabaseAdmin
+      const { data: orderItem, error: updateError } = await supabase
         .from('order_items')
         .update({
           quantity: kilo,
@@ -592,7 +595,7 @@ export async function POST(request: NextRequest) {
 
     } else {
       // For DELIVERY/DROP OFF: create new order_items entry
-      const { data: orderItem, error: insertError } = await supabaseAdmin
+      const { data: orderItem, error: insertError } = await supabase
         .from('order_items')
         .insert({
           order_id: orderId,
@@ -677,8 +680,8 @@ export async function PATCH(request: NextRequest) {
   try {
     
     
-    const supabaseAuth = await supabaseServer()
-    const { data: { user }, error: userError } = await supabaseAuth.auth.getUser()
+    const supabase = await supabaseServer()
+    const { data: { user }, error: userError } = await supabase.auth.getUser()
     
     if (userError || !user) {
       return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
@@ -695,7 +698,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     // Get employee name for logging
-    const { data: employeeData } = await supabaseAdmin
+    const { data: employeeData } = await supabase
       .from('users')
       .select('full_name')
       .eq('id', user.id)
@@ -704,7 +707,7 @@ export async function PATCH(request: NextRequest) {
     const employeeName = employeeData?.full_name || user.email || 'Employee';
 
     // Get order item details first
-    const { data: orderItem, error: fetchError } = await supabaseAdmin
+    const { data: orderItem, error: fetchError } = await supabase
       .from('order_items')
       .select(`
         *,
@@ -743,7 +746,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     // Verify employee is actively assigned to this order's branch
-    const { data: assignment, error: assignmentError } = await supabaseAdmin
+    const { data: assignment, error: assignmentError } = await supabase
       .from('shop_user_assignments')
       .select('id, shop_id, user_id')
       .eq('user_id', user.id)
@@ -815,7 +818,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     // Update order item status
-    const { data: updatedItem, error: updateError } = await supabaseAdmin
+    const { data: updatedItem, error: updateError } = await supabase
       .from('order_items')
       .update(updateData)
       .eq('id', orderItemId)
@@ -892,109 +895,58 @@ export async function PATCH(request: NextRequest) {
       });
     } 
     else if (nextStatus === 'completed') {
-      
-      
       const order = orderItem.order;
-      
-      // Insert into order_history
-      const historyData = {
-        shop_id: order.branch.shop_id,
-        branch_id: order.branch_id,
-        customer_name: order.customer_name || order.customer?.full_name || 'Customer',
-        customer_contact: order.customer_contact || null,
-        delivery_location: order.delivery_location || null,
-        method_id: order.method_id || null,
-        method_code: order.method?.code || null,
-        method_label: order.method?.label || null,
-        service_name: order.service?.name || 'Standard Service',
-        detergent_name: order.detergent?.name || null,
-        softener_name: order.softener?.name || null,
-        weight: orderItem.quantity,
-        price: orderItem.subtotal,
-        status: 'completed',
-        completed_at: new Date().toISOString(),
-        created_at: order.created_at || new Date().toISOString(),
-        customer_id: order.customer_id || null
-      };
 
-      
+      const { error: completeError } = await supabase.rpc('complete_employee_order', {
+        p_order_item_id: orderItemId
+      });
 
-      const { error: historyError } = await supabaseAdmin
-        .from('order_history')
-        .insert(historyData);
-
-      if (historyError) {
-        console.error('❌ [PATCH] Error saving to order_history:', historyError);
+      if (completeError) {
+        console.error('❌ [PATCH] Error completing order:', completeError);
         return NextResponse.json({ 
-          error: 'Failed to save order to history: ' + historyError.message 
+          error: 'Failed to save order to history: ' + completeError.message 
         }, { status: 500 });
-      } else {
-        
-        
-        // ✅ LOG ACTIVITY: Order completed
-        await logActivity({
-          actorName: employeeName,
-          actorType: 'employee',
-          action: 'order_completed',
-          entityType: 'order',
-          entityId: orderId,
-          entityName: `Order #${orderId.substring(0, 8).toUpperCase()}`,
-          description: `${employeeName} completed order #${orderId.substring(0, 8).toUpperCase()} (${orderMethod})`,
-          severity: 'info',
-          branchId: order.branch_id,
-          shopId: order.branch?.shop_id
-        });
-        
-        // 🔔 CREATE NOTIFICATION FOR ORDER COMPLETION WITH PUSH
-        let completionBody = '';
-        if (orderMethod === 'dropoff') {
-          completionBody = `Your dropoff laundry order has been completed! You can pick it up at the shop.`;
-        } else if (orderMethod === 'pickup') {
-          completionBody = `Your pickup laundry order has been completed and returned to you!`;
-        } else if (orderMethod === 'delivery') {
-          completionBody = `Your delivery laundry order has been completed and delivered!`;
+      }
+
+      // ✅ LOG ACTIVITY: Order completed
+      await logActivity({
+        actorName: employeeName,
+        actorType: 'employee',
+        action: 'order_completed',
+        entityType: 'order',
+        entityId: orderId,
+        entityName: `Order #${orderId.substring(0, 8).toUpperCase()}`,
+        description: `${employeeName} completed order #${orderId.substring(0, 8).toUpperCase()} (${orderMethod})`,
+        severity: 'info',
+        branchId: order.branch_id,
+        shopId: order.branch?.shop_id
+      });
+      
+      // 🔔 CREATE NOTIFICATION FOR ORDER COMPLETION WITH PUSH
+      let completionBody = '';
+      if (orderMethod === 'dropoff') {
+        completionBody = `Your dropoff laundry order has been completed! You can pick it up at the shop.`;
+      } else if (orderMethod === 'pickup') {
+        completionBody = `Your pickup laundry order has been completed and returned to you!`;
+      } else if (orderMethod === 'delivery') {
+        completionBody = `Your delivery laundry order has been completed and delivered!`;
+      }
+
+      await createOrderNotification({
+        userId: order.customer_id,
+        title: 'Order Completed! 🎉',
+        body: completionBody,
+        payload: {
+          order_id: order.id,
+          order_status: 'completed',
+          shop_name: order.branch?.name,
+          branch_name: order.branch?.address,
+          total_amount: orderItem.subtotal,
+          weight: orderItem.quantity,
+          price_per_kg: orderItem.price_per_unit,
+          service_name: order.service?.name
         }
-
-        await createOrderNotification({
-          userId: order.customer_id,
-          title: 'Order Completed! 🎉',
-          body: completionBody,
-          payload: {
-            order_id: order.id,
-            order_status: 'completed',
-            shop_name: order.branch?.name,
-            branch_name: order.branch?.address,
-            total_amount: orderItem.subtotal,
-            weight: orderItem.quantity,
-            price_per_kg: orderItem.price_per_unit,
-            service_name: order.service?.name
-          }
-        });
-      }
-
-      // Delete from order_items (work queue)
-      const { error: deleteError } = await supabaseAdmin
-        .from('order_items')
-        .delete()
-        .eq('id', orderItemId);
-
-      if (deleteError) {
-        console.error('❌ [PATCH] Error deleting from order_items:', deleteError);
-      } else {
-        
-      }
-
-      // Delete from orders (inbox)
-      const { error: deleteOrderError } = await supabaseAdmin
-        .from('orders')
-        .delete()
-        .eq('id', order.id);
-
-      if (deleteOrderError) {
-        
-      } else {
-        
-      }
+      });
     }
 
     return NextResponse.json({ 
@@ -1018,8 +970,8 @@ export async function PUT(request: NextRequest) {
   try {
     
     
-    const supabaseAuth = await supabaseServer()
-    const { data: { user }, error: userError } = await supabaseAuth.auth.getUser()
+    const supabase = await supabaseServer()
+    const { data: { user }, error: userError } = await supabase.auth.getUser()
     
     if (userError || !user) {
       return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
@@ -1048,7 +1000,7 @@ export async function PUT(request: NextRequest) {
     }
 
     // Verify employee assignment to this branch
-    const { data: assignment, error: assignmentError } = await supabaseAdmin
+    const { data: assignment, error: assignmentError } = await supabase
       .from('shop_user_assignments')
       .select('id, shop_id, user_id')
       .eq('user_id', user.id)
@@ -1064,7 +1016,7 @@ export async function PUT(request: NextRequest) {
     }
 
     // Get method ID
-    const { data: methodData, error: methodError } = await supabaseAdmin
+    const { data: methodData, error: methodError } = await supabase
       .from('shop_methods')
       .select('id')
       .eq('code', method)
@@ -1078,7 +1030,7 @@ export async function PUT(request: NextRequest) {
     }
 
     // Get employee name for logging
-    const { data: employeeData } = await supabaseAdmin
+    const { data: employeeData } = await supabase
       .from('users')
       .select('full_name')
       .eq('id', user.id)
@@ -1096,7 +1048,7 @@ export async function PUT(request: NextRequest) {
       
       
       // First create the order
-      const { data: order, error: orderError } = await supabaseAdmin
+      const { data: order, error: orderError } = await supabase
         .from('orders')
         .insert({
           branch_id: branchId,
@@ -1125,7 +1077,7 @@ export async function PUT(request: NextRequest) {
       createdOrder = order; // ✅ Store the order for later use
 
       // Then create order_item for pickup
-      const { data: orderItem, error: itemError } = await supabaseAdmin
+      const { data: orderItem, error: itemError } = await supabase
         .from('order_items')
         .insert({
           order_id: order.id,
@@ -1150,7 +1102,7 @@ export async function PUT(request: NextRequest) {
       // For DELIVERY and DROP OFF: create order only (no order_item until weighed)
       
       
-      const { data: order, error: orderError } = await supabaseAdmin
+      const { data: order, error: orderError } = await supabase
         .from('orders')
         .insert({
           branch_id: branchId,
@@ -1197,23 +1149,27 @@ export async function PUT(request: NextRequest) {
     // ✅ FIXED: Now we can use createdOrder which is defined in both code paths
     if (createdOrder) {
       // Log the manual order creation (keeping existing employee_actions table)
-      await supabaseAdmin
-        .from('employee_actions')
-        .insert({
-          employee_id: user.id,
-          branch_id: branchId,
-          action_type: 'manual_order_creation',
-          description: `Created manual ${method} order for ${customerName}`,
-          order_id: createdOrder.id,
-          metadata: {
-            customer_name: customerName,
-            method: method,
-            service_id: serviceId,
-            delivery_lat: deliveryLat,
-            delivery_lng: deliveryLng
-          },
-          created_at: new Date().toISOString()
-        });
+      try {
+        await supabase
+          .from('employee_actions')
+          .insert({
+            employee_id: user.id,
+            branch_id: branchId,
+            action_type: 'manual_order_creation',
+            description: `Created manual ${method} order for ${customerName}`,
+            order_id: createdOrder.id,
+            metadata: {
+              customer_name: customerName,
+              method: method,
+              service_id: serviceId,
+              delivery_lat: deliveryLat,
+              delivery_lng: deliveryLng
+            },
+            created_at: new Date().toISOString()
+          });
+      } catch {
+        // Ignore if employee_actions table is not present
+      }
 
       
 

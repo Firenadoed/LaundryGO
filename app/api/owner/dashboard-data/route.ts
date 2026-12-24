@@ -1,5 +1,4 @@
 // app/api/owner/dashboard-data/route.ts
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { supabaseServer } from '@/lib/supabaseServer'
 import { NextResponse } from 'next/server'
 
@@ -12,8 +11,8 @@ export async function GET(request: Request) {
     
 
     // Check session first
-    const supabaseAuth = await supabaseServer()
-    const { data: { user } } = await supabaseAuth.auth.getUser()
+    const supabase = await supabaseServer()
+    const { data: { user } } = await supabase.auth.getUser()
 
     if (!user) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
@@ -22,7 +21,7 @@ export async function GET(request: Request) {
     
 
     // Verify owner role
-    const { data: roleData } = await supabaseAdmin
+    const { data: roleData } = await supabase
       .from("user_roles")
       .select(`
         user_id,
@@ -36,7 +35,7 @@ export async function GET(request: Request) {
     }
 
     // Get owner's shop
-    const { data: shop, error: shopError } = await supabaseAdmin
+    const { data: shop, error: shopError } = await supabase
       .from('shops')
       .select('id, name, description')
       .eq('owner_id', user.id)
@@ -61,7 +60,7 @@ export async function GET(request: Request) {
 
     if (branchId) {
       // Single branch mode
-      const { data: branch, error: branchError } = await supabaseAdmin
+      const { data: branch, error: branchError } = await supabase
         .from('shop_branches')
         .select('id, name, shop_id')
         .eq('id', branchId)
@@ -80,7 +79,7 @@ export async function GET(request: Request) {
       selectedBranchName = branch.name;
     } else {
       // All branches mode
-      const { data: branches, error: branchesError } = await supabaseAdmin
+      const { data: branches, error: branchesError } = await supabase
         .from('shop_branches')
         .select('id, name')
         .eq('shop_id', shop.id)
@@ -137,7 +136,7 @@ export async function GET(request: Request) {
     // ==============================
     
     // 1. CURRENT ORDERS (orders table + order_items)
-    const { data: currentOrders, error: currentOrdersError } = await supabaseAdmin
+    const { data: currentOrders, error: currentOrdersError } = await supabase
       .from('orders')
       .select(`
         id,
@@ -166,7 +165,7 @@ export async function GET(request: Request) {
       .order('created_at', { ascending: false })
 
     // 2. COMPLETED ORDERS (order_history table)
-    const { data: completedOrders, error: completedOrdersError } = await supabaseAdmin
+    const { data: completedOrders, error: completedOrdersError } = await supabase
       .from('order_history')
       .select(`
         id,

@@ -1,12 +1,11 @@
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { supabaseServer } from '@/lib/supabaseServer'
 import { NextResponse } from 'next/server'
 
 // GET - Fetch services and methods for a specific branch
 export async function GET(request: Request) {
   try {
-    const supabaseAuth = await supabaseServer()
-    const { data: { user }, error: authError } = await supabaseAuth.auth.getUser()
+    const supabase = await supabaseServer()
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
 
     if (authError || !user) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
@@ -17,7 +16,7 @@ export async function GET(request: Request) {
     const branchId = searchParams.get('branch_id')
 
     // Get owner's shop
-    const { data: shop, error: shopError } = await supabaseAdmin
+    const { data: shop, error: shopError } = await supabase
       .from('shops')
       .select('id')
       .eq('owner_id', user.id)
@@ -31,7 +30,7 @@ export async function GET(request: Request) {
 
     if (branchId) {
       // Verify the requested branch belongs to the owner's shop
-      const { data: branch } = await supabaseAdmin
+      const { data: branch } = await supabase
         .from('shop_branches')
         .select('id, name')
         .eq('id', branchId)
@@ -45,7 +44,7 @@ export async function GET(request: Request) {
       targetBranchId = branchId
     } else {
       // Get first active branch if no branch_id provided
-      const { data: branch } = await supabaseAdmin
+      const { data: branch } = await supabase
         .from('shop_branches')
         .select('id, name')
         .eq('shop_id', shop.id)
@@ -72,12 +71,12 @@ export async function GET(request: Request) {
     }
 
     // Get methods from shop_methods and branch_methods for the specific branch
-    const { data: shopMethods } = await supabaseAdmin
+    const { data: shopMethods } = await supabase
       .from('shop_methods')
       .select('id, code, label')
 
     // Get enabled methods for the specific branch
-    const { data: branchMethods } = await supabaseAdmin
+    const { data: branchMethods } = await supabase
       .from('branch_methods')
       .select('method_id, is_enabled')
       .eq('branch_id', targetBranchId)
@@ -90,7 +89,7 @@ export async function GET(request: Request) {
     })
 
     // Get services from shop_services for the specific branch
-    const { data: services } = await supabaseAdmin
+    const { data: services } = await supabase
       .from('shop_services')
       .select('*')
       .eq('branch_id', targetBranchId)
@@ -98,7 +97,7 @@ export async function GET(request: Request) {
       .order('created_at', { ascending: true })
 
     // Get branch name for response
-    const { data: currentBranch } = await supabaseAdmin
+    const { data: currentBranch } = await supabase
       .from('shop_branches')
       .select('name')
       .eq('id', targetBranchId)
@@ -133,8 +132,8 @@ export async function GET(request: Request) {
 // POST - Add new service to a specific branch with image
 export async function POST(request: Request) {
   try {
-    const supabaseAuth = await supabaseServer()
-    const { data: { user }, error: authError } = await supabaseAuth.auth.getUser()
+    const supabase = await supabaseServer()
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
 
     if (authError || !user) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
@@ -152,7 +151,7 @@ export async function POST(request: Request) {
     }
 
     // Verify the branch belongs to owner's shop
-    const { data: shop } = await supabaseAdmin
+    const { data: shop } = await supabase
       .from('shops')
       .select('id')
       .eq('owner_id', user.id)
@@ -162,7 +161,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No shop found" }, { status: 404 })
     }
 
-    const { data: branch } = await supabaseAdmin
+    const { data: branch } = await supabase
       .from('shop_branches')
       .select('id')
       .eq('id', branchId)
@@ -175,7 +174,7 @@ export async function POST(request: Request) {
     }
 
     // Check if service name already exists in this branch
-    const { data: existing } = await supabaseAdmin
+    const { data: existing } = await supabase
       .from('shop_services')
       .select('id')
       .eq('branch_id', branchId)
@@ -193,7 +192,7 @@ export async function POST(request: Request) {
       const fileName = `${user.id}/${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`
       const filePath = `service-icons/${fileName}`
 
-      const { error: uploadError } = await supabaseAdmin
+      const { error: uploadError } = await supabase
         .storage
         .from('services')
         .upload(filePath, imageFile)
@@ -204,7 +203,7 @@ export async function POST(request: Request) {
       }
 
       // Get public URL
-      const { data: { publicUrl } } = supabaseAdmin
+      const { data: { publicUrl } } = supabase
         .storage
         .from('services')
         .getPublicUrl(filePath)
@@ -213,7 +212,7 @@ export async function POST(request: Request) {
     }
 
     // Insert into shop_services for the specific branch
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await supabase
       .from('shop_services')
       .insert([
         {
@@ -252,8 +251,8 @@ export async function POST(request: Request) {
 // PUT - Update service with optional image update
 export async function PUT(request: Request) {
   try {
-    const supabaseAuth = await supabaseServer()
-    const { data: { user }, error: authError } = await supabaseAuth.auth.getUser()
+    const supabase = await supabaseServer()
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
 
     if (authError || !user) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
@@ -272,7 +271,7 @@ export async function PUT(request: Request) {
     }
 
     // Verify the service belongs to owner's shop
-    const { data: shop } = await supabaseAdmin
+    const { data: shop } = await supabase
       .from('shops')
       .select('id')
       .eq('owner_id', user.id)
@@ -283,7 +282,7 @@ export async function PUT(request: Request) {
     }
 
     // Check service ownership through branch and shop
-    const { data: service } = await supabaseAdmin
+    const { data: service } = await supabase
       .from('shop_services')
       .select('id, branch_id, image_url')
       .eq('id', id)
@@ -294,7 +293,7 @@ export async function PUT(request: Request) {
     }
 
     // Verify branch belongs to shop
-    const { data: branch } = await supabaseAdmin
+    const { data: branch } = await supabase
       .from('shop_branches')
       .select('id')
       .eq('id', service.branch_id)
@@ -314,7 +313,7 @@ export async function PUT(request: Request) {
       const fileName = urlParts[urlParts.length - 1]
       const filePath = `service-icons/${user.id}/${fileName}`
 
-      await supabaseAdmin
+      await supabase
         .storage
         .from('services')
         .remove([filePath])
@@ -330,7 +329,7 @@ export async function PUT(request: Request) {
         const fileName = urlParts[urlParts.length - 1]
         const filePath = `service-icons/${user.id}/${fileName}`
 
-        await supabaseAdmin
+        await supabase
           .storage
           .from('services')
           .remove([filePath])
@@ -340,7 +339,7 @@ export async function PUT(request: Request) {
       const fileName = `${user.id}/${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`
       const filePath = `service-icons/${fileName}`
 
-      const { error: uploadError } = await supabaseAdmin
+      const { error: uploadError } = await supabase
         .storage
         .from('services')
         .upload(filePath, imageFile)
@@ -350,7 +349,7 @@ export async function PUT(request: Request) {
         return NextResponse.json({ error: "Failed to upload image" }, { status: 500 })
       }
 
-      const { data: { publicUrl } } = supabaseAdmin
+      const { data: { publicUrl } } = supabase
         .storage
         .from('services')
         .getPublicUrl(filePath)
@@ -359,7 +358,7 @@ export async function PUT(request: Request) {
     }
 
     // Update shop_services
-    const { error } = await supabaseAdmin
+    const { error } = await supabase
       .from('shop_services')
       .update({
         name: name.trim(),
@@ -385,8 +384,8 @@ export async function PUT(request: Request) {
 // PATCH - Update laundry methods for a specific branch
 export async function PATCH(request: Request) {
   try {
-    const supabaseAuth = await supabaseServer()
-    const { data: { user }, error: authError } = await supabaseAuth.auth.getUser()
+    const supabase = await supabaseServer()
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
 
     if (authError || !user) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
@@ -399,7 +398,7 @@ export async function PATCH(request: Request) {
     }
 
     // Verify the branch belongs to owner's shop
-    const { data: shop } = await supabaseAdmin
+    const { data: shop } = await supabase
       .from('shops')
       .select('id')
       .eq('owner_id', user.id)
@@ -409,7 +408,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "No shop found" }, { status: 404 })
     }
 
-    const { data: branch } = await supabaseAdmin
+    const { data: branch } = await supabase
       .from('shop_branches')
       .select('id')
       .eq('id', branchId)
@@ -435,7 +434,7 @@ export async function PATCH(request: Request) {
     }
 
     // Get method ID
-    const { data: method } = await supabaseAdmin
+    const { data: method } = await supabase
       .from('shop_methods')
       .select('id')
       .eq('code', methodCode)
@@ -446,7 +445,7 @@ export async function PATCH(request: Request) {
     }
 
     // Update branch_methods for the specific branch
-    const { data: existing } = await supabaseAdmin
+    const { data: existing } = await supabase
       .from('branch_methods')
       .select('method_id')
       .eq('branch_id', branchId)
@@ -455,7 +454,7 @@ export async function PATCH(request: Request) {
 
     if (existing) {
       // Update existing
-      const { error } = await supabaseAdmin
+      const { error } = await supabase
         .from('branch_methods')
         .update({ is_enabled: value })
         .eq('branch_id', branchId)
@@ -467,7 +466,7 @@ export async function PATCH(request: Request) {
       }
     } else {
       // Insert new
-      const { error } = await supabaseAdmin
+      const { error } = await supabase
         .from('branch_methods')
         .insert([{ 
           branch_id: branchId, 
@@ -492,8 +491,8 @@ export async function PATCH(request: Request) {
 // DELETE - Remove service (soft delete)
 export async function DELETE(request: Request) {
   try {
-    const supabaseAuth = await supabaseServer()
-    const { data: { user }, error: authError } = await supabaseAuth.auth.getUser()
+    const supabase = await supabaseServer()
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
 
     if (authError || !user) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
@@ -506,7 +505,7 @@ export async function DELETE(request: Request) {
     }
 
     // Verify the service belongs to owner's shop
-    const { data: shop } = await supabaseAdmin
+    const { data: shop } = await supabase
       .from('shops')
       .select('id')
       .eq('owner_id', user.id)
@@ -517,7 +516,7 @@ export async function DELETE(request: Request) {
     }
 
     // Check service ownership through branch and shop
-    const { data: service } = await supabaseAdmin
+    const { data: service } = await supabase
       .from('shop_services')
       .select('id, branch_id, image_url')
       .eq('id', id)
@@ -528,7 +527,7 @@ export async function DELETE(request: Request) {
     }
 
     // Verify branch belongs to shop
-    const { data: branch } = await supabaseAdmin
+    const { data: branch } = await supabase
       .from('shop_branches')
       .select('id')
       .eq('id', service.branch_id)
@@ -545,14 +544,14 @@ export async function DELETE(request: Request) {
       const fileName = urlParts[urlParts.length - 1]
       const filePath = `service-icons/${user.id}/${fileName}`
 
-      await supabaseAdmin
+      await supabase
         .storage
         .from('services')
         .remove([filePath])
     }
 
     // Soft delete by setting is_active = false
-    const { error } = await supabaseAdmin
+    const { error } = await supabase
       .from('shop_services')
       .update({ is_active: false })
       .eq('id', id)

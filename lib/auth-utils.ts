@@ -1,6 +1,5 @@
 // lib/admin-auth.ts
 import { supabaseServer } from './supabaseServer'
-import { supabaseAdmin } from './supabaseAdmin'
 
 export type AuthResult = {
   authorized: boolean;
@@ -20,7 +19,7 @@ export async function verifyAdminAccess(): Promise<AuthResult> {
     }
 
     // Check if user has admin role
-    const { data: roleData, error: roleError } = await supabaseAdmin
+    const { data: roleData, error: roleError } = await supabase
       .from("user_roles")
       .select(`
         roles (
@@ -68,7 +67,8 @@ export async function requireAdmin(): Promise<{ userId: string }> {
 // Check if user has specific role
 export async function hasRole(userId: string, roleName: string): Promise<boolean> {
   try {
-    const { data: roleData } = await supabaseAdmin
+    const supabase = await supabaseServer()
+    const { data: roleData } = await supabase
       .from("user_roles")
       .select(`roles(name)`)
       .eq("user_id", userId)
@@ -88,7 +88,8 @@ export async function hasRole(userId: string, roleName: string): Promise<boolean
 // Get user roles
 export async function getUserRoles(userId: string): Promise<string[]> {
   try {
-    const { data: roleData } = await supabaseAdmin
+    const supabase = await supabaseServer()
+    const { data: roleData } = await supabase
       .from("user_roles")
       .select(`roles(name)`)
       .eq("user_id", userId)

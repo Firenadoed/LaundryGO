@@ -1,6 +1,5 @@
 // app/api/admin/pending-requests/route.ts
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { supabaseServer } from '@/lib/supabaseServer'
 
 // Helper function to verify admin access
@@ -15,7 +14,7 @@ async function verifyAdminAccess() {
     }
 
     // Check if user has admin role
-    const { data: roleData, error: roleError } = await supabaseAdmin
+    const { data: roleData, error: roleError } = await supabaseAuth
       .from("user_roles")
       .select(`
         user_id,
@@ -58,8 +57,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
+    const supabase = await supabaseServer()
+
     // 🔒 Select only necessary fields (avoid sensitive data if possible)
-    const { data: requests, error } = await supabaseAdmin
+    const { data: requests, error } = await supabase
       .from('pending_shop_requests')
       .select(`
         id,
@@ -82,7 +83,7 @@ export async function GET(request: NextRequest) {
 
     // 🔒 Audit log the access
     try {
-      await supabaseAdmin
+      await supabase
         .from('admin_audit_logs')
         .insert({
           admin_id: authResult.userId,
