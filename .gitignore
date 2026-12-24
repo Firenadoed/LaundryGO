@@ -46,5 +46,6 @@ android/
 .vscode/
 .grad*.properties
 local.properties
+SCHEMA.md
 
 !.env.example
