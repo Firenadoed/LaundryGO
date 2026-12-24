@@ -13,7 +13,7 @@ import { useRouter } from "next/navigation";
 
 // Dynamically import your MapComponent
 const MapComponent = dynamic(
-  () => import('./MapComponent'),
+  () => import('@/components/location-picker-map'),
   { 
     ssr: false,
     loading: () => (

@@ -47,5 +47,6 @@ android/
 .grad*.properties
 local.properties
 SCHEMA.md
+SECURITY-AUDIT.md
 
 !.env.example

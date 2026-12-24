@@ -162,31 +162,21 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Return appropriate error messages
-    if (existingUser) {
+    // Prevent email / pending-request enumeration: return a generic response
+    // rather than disclosing whether an email is already registered or pending.
+    if (existingUser || pendingRequest) {
       return NextResponse.json(
-        { error: 'This email is already registered' },
-        { status: 409 }
+        {
+          success: true,
+          message: 'Account request submitted successfully'
+        },
+        { status: 201 }
       );
     }
 
-    if (existingShop) {
+    if (existingShop || pendingShopRequest) {
       return NextResponse.json(
-        { error: 'A shop with this name already exists' },
-        { status: 409 }
-      );
-    }
-
-    if (pendingRequest) {
-      return NextResponse.json(
-        { error: 'You already have a pending account request' },
-        { status: 409 }
-      );
-    }
-
-    if (pendingShopRequest) {
-      return NextResponse.json(
-        { error: 'There is already a pending request for a shop with this name' },
+        { error: 'Unable to submit request with the provided shop name' },
         { status: 409 }
       );
     }

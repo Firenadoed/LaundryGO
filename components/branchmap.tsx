@@ -1,6 +1,7 @@
 "use client";
 
-import { MapContainer, TileLayer, Marker, useMapEvents } from "react-leaflet";
+import { useEffect } from "react";
+import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from "react-leaflet";
 import { LatLngExpression } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
@@ -24,6 +25,18 @@ function MapClickHandler({
 }: {
   onSelect: (lat: number, lng: number) => void;
 }) {
+  const map = useMap();
+  useEffect(() => {
+    const container = map.getContainer();
+    const observer = new ResizeObserver(() => {
+      if (container.clientWidth && container.clientHeight) {
+        map.invalidateSize({ pan: false, debounceMoveend: true });
+      }
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [map]);
+
   useMapEvents({
     click(e) {
       onSelect(e.latlng.lat, e.latlng.lng);
@@ -40,8 +53,8 @@ export default function BranchMap({ location, setLocation }: BranchMapProps) {
   };
 
   return (
-    <div className="w-full h-64 rounded-md overflow-hidden">
-      <MapContainer center={markerPos} zoom={16} className="w-full h-full">
+    <div className="w-full h-full rounded-md overflow-hidden">
+      <MapContainer center={markerPos} zoom={16} trackResize={false} className="w-full h-full">
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

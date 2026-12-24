@@ -32,7 +32,7 @@ import {
 } from "lucide-react";
 
 // Dynamically import Leaflet to avoid SSR issues
-const MapComponent = dynamic(() => import('./MapComponent'), {
+const MapComponent = dynamic(() => import('@/components/location-picker-map'), {
   ssr: false,
   loading: () => <div className="h-64 bg-gray-200 rounded-lg flex items-center justify-center">Loading map...</div>
 });

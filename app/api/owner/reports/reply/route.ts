@@ -4,41 +4,63 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { verifyOwnerAccess } from '@/lib/owner-auth'
 import { sendEmailNodemailer } from '@/lib/nodemailer'
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 export async function POST(request: NextRequest) {
   try {
     const auth = await verifyOwnerAccess()
-    if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error }, { status: auth.status || 401 })
+    if (!auth.authorized || !auth.shopId) {
+      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: auth.status || 401 })
     }
 
     const { reportId, message } = await request.json()
 
-    if (!reportId || !message) {
+    if (!reportId || typeof reportId !== 'string' || !message || typeof message !== 'string' || !message.trim()) {
       return NextResponse.json({ error: 'Report ID and message required' }, { status: 400 })
     }
 
-    // Get report details
+    // Get report details scoped strictly to the authenticated owner's shop
     const { data: report, error: reportError } = await supabaseAdmin
       .from('issue_reports')
-      .select('customer_email, customer_name, status')
+      .select('customer_email, customer_name, status, shop_id')
       .eq('id', reportId)
-      .single()
+      .eq('shop_id', auth.shopId)
+      .maybeSingle()
 
     if (reportError || !report) {
       return NextResponse.json({ error: 'Report not found' }, { status: 404 })
     }
 
-    // Update report status to in_progress if it was pending
-    await supabaseAdmin
+    const nextStatus = report.status === 'pending' ? 'in_progress' : report.status
+
+    // Update report status scoped to the owner's shop
+    const { error: updateError } = await supabaseAdmin
       .from('issue_reports')
-      .update({ 
-        status: report.status === 'pending' ? 'in_progress' : report.status,
+      .update({
+        status: nextStatus,
         updated_at: new Date().toISOString()
       })
       .eq('id', reportId)
+      .eq('shop_id', auth.shopId)
 
-    // Send email notification to customer
+    if (updateError) {
+      return NextResponse.json({ error: 'Failed to update report' }, { status: 500 })
+    }
+
+    // Send email notification to customer (HTML-escaped)
     if (report.customer_email) {
+      const safeCustomerName = escapeHtml(report.customer_name || 'Customer')
+      const safeMessageHtml = escapeHtml(message.trim()).replace(/\r?\n/g, '<br/>')
+      const safeReportSuffix = escapeHtml(reportId.slice(-6))
+      const safeStatusLabel = escapeHtml(report.status === 'pending' ? 'In Progress' : String(report.status))
+
       try {
         await sendEmailNodemailer({
           to: report.customer_email,
@@ -52,7 +74,7 @@ export async function POST(request: NextRequest) {
               
               <div style="background: white; padding: 30px; border: 1px solid #e0e0e0; border-top: none; border-radius: 0 0 10px 10px;">
                 <p style="font-size: 16px; color: #333; margin-bottom: 20px;">
-                  Hello <strong>${report.customer_name || 'Customer'}</strong>,
+                  Hello <strong>${safeCustomerName}</strong>,
                 </p>
                 
                 <p style="font-size: 16px; color: #333; margin-bottom: 20px;">
@@ -60,12 +82,12 @@ export async function POST(request: NextRequest) {
                 </p>
                 
                 <div style="background: #f5f5f5; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #0AADFF;">
-                  <p style="margin: 0; color: #555; line-height: 1.6;">${message.replace(/\n/g, '<br/>')}</p>
+                  <p style="margin: 0; color: #555; line-height: 1.6;">${safeMessageHtml}</p>
                 </div>
                 
                 <p style="font-size: 14px; color: #666; margin-top: 20px;">
-                  <strong>Report ID:</strong> #${reportId.slice(-6)}<br/>
-                  <strong>Status:</strong> ${report.status === 'pending' ? 'In Progress' : report.status}
+                  <strong>Report ID:</strong> #${safeReportSuffix}<br/>
+                  <strong>Status:</strong> ${safeStatusLabel}
                 </p>
                 
                 <hr style="margin: 30px 0 20px; border: none; border-top: 1px solid #eee;">
