@@ -4,8 +4,7 @@
 
 ## Live Demo
 
-- **Production URL:** [https://siratillo.vercel.app](https://siratillo.vercel.app)
-  > *Note: `https://siratillo.vercel.app` is the canonical deployment link configured on GitHub. If you previously accessed an earlier Vercel alias such as `laundryadmin-rust.vercel.app`, verify which custom domain or alias is active in your Vercel project settings.*
+- **Production URL:** [https://laundrygo-web.vercel.app](https://laundrygo-web.vercel.app)
 
 ## Architecture & Roles
 
@@ -35,7 +34,7 @@ Routing and role enforcement are handled at the edge/request layer in [`proxy.ts
 
 ## Screenshots
 
-No static screenshots are currently committed in `public/`. You can explore the live interface at [https://siratillo.vercel.app](https://siratillo.vercel.app), or drop captured screenshots into `public/screenshots/` and fill in the table below:
+No static screenshots are currently committed in `public/`. You can explore the live interface at [https://laundrygo-web.vercel.app](https://laundrygo-web.vercel.app), or drop captured screenshots into `public/screenshots/` and fill in the table below:
 
 | View | Description | Preview |
 | :--- | :--- | :--- |
