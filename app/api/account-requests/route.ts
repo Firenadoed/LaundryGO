@@ -5,6 +5,16 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { rateLimit } from '@/lib/rate-limit';
 
 const supabase = supabaseAdmin;
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export async function POST(request: NextRequest) {
   try {
     const { success } = await rateLimit(request, { limit: 5, windowMs: 60 * 1000 });
@@ -224,6 +234,11 @@ export async function POST(request: NextRequest) {
 
     // Send confirmation email to user
     try {
+      const safeName = escapeHtml(name.trim());
+      const safeShopName = escapeHtml(shopName.trim());
+      const safeContact = escapeHtml(contact.trim());
+      const safeEmail = escapeHtml(email.trim());
+
       await sendEmailNodemailer({
         to: email.trim().toLowerCase(),
         subject: 'LaundryGo Account Request Received',
@@ -231,15 +246,15 @@ export async function POST(request: NextRequest) {
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
             <h2 style="color: #7C3AED; text-align: center;">Thank You for Your Interest! 🎉</h2>
             
-            <p>Dear <strong>${name}</strong>,</p>
+            <p>Dear <strong>${safeName}</strong>,</p>
             
             <p>We have received your request for a laundry shop owner account with LaundryGo. Our team will carefully review your application and contact you within 24-48 hours.</p>
             
             <div style="background: #f8fafc; padding: 20px; border-radius: 8px; border-left: 4px solid #7C3AED; margin: 20px 0;">
               <h3 style="color: #334155; margin-top: 0;">Request Details:</h3>
-              <p><strong>Shop Name:</strong> ${shopName}</p>
-              <p><strong>Contact:</strong> ${contact}</p>
-              <p><strong>Email:</strong> ${email}</p>
+              <p><strong>Shop Name:</strong> ${safeShopName}</p>
+              <p><strong>Contact:</strong> ${safeContact}</p>
+              <p><strong>Email:</strong> ${safeEmail}</p>
               <p><strong>Submitted:</strong> ${new Date().toLocaleString()}</p>
             </div>
             

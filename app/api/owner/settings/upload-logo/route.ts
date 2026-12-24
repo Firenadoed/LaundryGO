@@ -96,8 +96,19 @@ export async function POST(request: Request) {
       }
     }
 
-    // Create unique filename
-    const fileExt = file.name.split('.').pop()?.toLowerCase() || 'png'
+    // Create unique filename strictly from validated MIME type
+    const mimeToExt: Record<string, string> = {
+      'image/jpeg': 'jpg',
+      'image/jpg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+    }
+    const fileExt = mimeToExt[file.type]
+    if (!fileExt) {
+      return NextResponse.json({
+        error: 'Invalid file type. Please upload JPEG, PNG, or WebP image.'
+      }, { status: 400 })
+    }
     const fileName = `${shop.id}/logo-${Date.now()}.${fileExt}`
 
     // Convert file to buffer

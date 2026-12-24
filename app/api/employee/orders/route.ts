@@ -411,13 +411,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
     }
 
-    const { orderId, weight, serviceId, pricePerKg } = await request.json();
-    
-    
+    const { orderId, weight, serviceId } = await request.json();
 
-    if (!orderId || !weight || !serviceId || !pricePerKg) {
+    if (!orderId || weight === undefined || weight === null || weight === '' || !serviceId) {
       return NextResponse.json({ 
-        error: 'Missing required fields: orderId, weight, serviceId, pricePerKg' 
+        error: 'Missing required fields: orderId, weight, serviceId' 
+      }, { status: 400 });
+    }
+
+    const kilo = parseFloat(weight);
+    if (!Number.isFinite(kilo) || kilo <= 0) {
+      return NextResponse.json({ 
+        error: 'Invalid weight: must be a positive number' 
       }, { status: 400 });
     }
 
@@ -440,7 +445,7 @@ export async function POST(request: NextRequest) {
         branch:shop_branches(name, shop_id)
       `)
       .eq('id', orderId)
-      .single();
+      .maybeSingle();
 
     if (orderError) {
       console.error('❌ [POST] Error fetching order:', orderError);
@@ -449,13 +454,59 @@ export async function POST(request: NextRequest) {
       }, { status: 500 });
     }
 
+    if (!order) {
+      return NextResponse.json({ 
+        error: 'Order not found' 
+      }, { status: 404 });
+    }
+
+    // Verify employee is actively assigned to this order's branch
+    const { data: assignment, error: assignmentError } = await supabaseAdmin
+      .from('shop_user_assignments')
+      .select('id, shop_id, user_id')
+      .eq('user_id', user.id)
+      .eq('branch_id', order.branch_id)
+      .eq('role_in_shop', 'employee')
+      .eq('is_active', true)
+      .single();
+
+    if (assignmentError || !assignment) {
+      return NextResponse.json({ 
+        error: 'Not assigned to this branch or unauthorized' 
+      }, { status: 403 });
+    }
+
+    // Fetch authoritative service price server-side scoped to the order's branch
+    const { data: service, error: serviceError } = await supabaseAdmin
+      .from('shop_services')
+      .select('id, price_per_kg')
+      .eq('id', serviceId)
+      .eq('branch_id', order.branch_id)
+      .maybeSingle();
+
+    if (serviceError) {
+      console.error('❌ [POST] Error fetching service:', serviceError);
+      return NextResponse.json({ 
+        error: 'Failed to fetch service details' 
+      }, { status: 500 });
+    }
+
+    const pricePerKg = service?.price_per_kg !== null && service?.price_per_kg !== undefined
+      ? Number(service.price_per_kg)
+      : NaN;
+
+    if (!service || !Number.isFinite(pricePerKg) || pricePerKg < 0) {
+      return NextResponse.json({ 
+        error: 'Invalid service or service price not configured for this branch' 
+      }, { status: 400 });
+    }
+
     // Handle array response for method
     const orderMethod = Array.isArray(order.method) 
       ? order.method[0]?.code 
       : order.method?.code;
 
     const existingOrderItem = order.order_items?.[0];
-    const kilo = parseFloat(weight);
     const subtotal = kilo * pricePerKg;
 
     
@@ -683,6 +734,28 @@ export async function PATCH(request: NextRequest) {
         message: 'Order item not found',
         orderItemId: orderItemId
       });
+    }
+
+    if (!orderItem.order?.branch_id) {
+      return NextResponse.json({ 
+        error: 'Order branch not found' 
+      }, { status: 404 });
+    }
+
+    // Verify employee is actively assigned to this order's branch
+    const { data: assignment, error: assignmentError } = await supabaseAdmin
+      .from('shop_user_assignments')
+      .select('id, shop_id, user_id')
+      .eq('user_id', user.id)
+      .eq('branch_id', orderItem.order.branch_id)
+      .eq('role_in_shop', 'employee')
+      .eq('is_active', true)
+      .single();
+
+    if (assignmentError || !assignment) {
+      return NextResponse.json({ 
+        error: 'Not assigned to this branch or unauthorized' 
+      }, { status: 403 });
     }
 
     const orderMethod = orderItem.order.method?.code;
